@@ -1,0 +1,297 @@
+export const meta = {
+  title: "VC dimension: counting behaviours, not hypotheses",
+  intro: "Yesterday ended with the right question: not how many hypotheses a class contains, but how many different labelings of a sample it can produce. That number is the growth function, and Vapnik and Chervonenkis showed in 1971 that it is either 2 to the n, every labelling, or bounded by a polynomial whose degree is one number, the VC dimension. There is nothing in between. Today you compute growth functions by brute force, find VC dimensions by shattering, and use them to bound generalisation for infinite classes.",
+  goals: [
+    "Define the growth function and the VC dimension, and compute both by enumeration",
+    "Prove the VC dimension of thresholds, intervals and linear classifiers",
+    "State Sauer's lemma and verify the polynomial bound numerically",
+    "Use the VC bound and see where it becomes vacuous",
+  ],
+  plan: [
+    { label: "Growth functions", minutes: 25 },
+    { label: "Shattering and the VC dimension", minutes: 30 },
+    { label: "Sauer's lemma", minutes: 25 },
+    { label: "The VC bound in use", minutes: 25 },
+    { label: "Quiz, flashcards, journal", minutes: 15 },
+  ],
+  paper: "vapnik-1971",
+};
+
+<Predict question="Linear classifiers in two dimensions have VC dimension 3. A deep network with ten million weights has a VC dimension of at least that order. What does the VC bound then say about its test error after training on a million images?" />
+
+<Step n={1} title="Growth functions" minutes={25} />
+
+For a class $\mathcal H$ and a sample of $n$ points, the **growth function** $\Pi_{\mathcal H}(n)$ is the largest number of distinct labelings the class can produce on any $n$ points. It is at most $2^n$. Yesterday's counts were growth functions: $n + 1$ for thresholds, about $n^2/2$ for intervals.
+
+<Video id="6FWRijsmLtE" title="Learning from data, lecture 6: theory of generalisation" by="Yaser Abu-Mostafa, Caltech" note="Yaser Abu-Mostafa on the growth function, break points, and the proof that a single break point forces polynomial growth, which is Sauer's lemma in all but name." />
+
+<PyCell id="growth" title="Growth functions by enumeration" tests={String.raw`
+  import numpy as np
+  def test_known():
+      "growth functions match the known formulas for thresholds and intervals"
+      assert growth("threshold", 7) == 8 and growth("interval", 6) == 6 * 7 // 2 + 1
+  def test_linear():
+      "linear classifiers in two dimensions realise all 8 labelings of 3 points but not all 16 of 4"
+      assert growth("linear2d", 3) == 8 and growth("linear2d", 4) < 16
+`} prompt="Write growth(cls, n): enumerate the labelings that each class can realise on n points in general position, and return how many are distinct. For 'linear2d', scan directions and offsets as in the figure."
+code={String.raw`
+  import numpy as np
+  import itertools
+
+  def growth(cls, n, seed=1):
+      g = np.random.default_rng(seed)
+      if cls in ("threshold", "interval"):
+          xs = np.sort(g.random(n))
+          cuts = np.r_[xs[0] - 0.1, (xs[:-1] + xs[1:]) / 2, xs[-1] + 0.1]
+          if cls == "threshold":
+              seen = {tuple((xs > c).astype(int)) for c in cuts}
+          else:
+              seen = {tuple(((xs > a) & (xs < b)).astype(int)) for a in cuts for b in cuts if b > a}
+              seen.add(tuple(np.zeros(n, int)))
+          return len(seen)
+      P = g.random((n, 2))                                   # points in general position
+      seen = set()
+      for ang in np.linspace(0, np.pi, 720, endpoint=False):
+          w = np.array([np.cos(ang), np.sin(ang)])
+          proj = ...                                       # project the points on the direction w
+          order = np.sort(proj)
+          offs = np.r_[order[0] - 0.1, (order[:-1] + order[1:]) / 2, order[-1] + 0.1]
+          for b in offs:
+              seen.add(tuple((proj > b).astype(int)))      # the labelling this line gives
+              seen.add(tuple((proj < b).astype(int)))      # and the same line with the labels flipped
+      return len(seen)
+
+  for n in range(1, 8):
+      print(f"n = {n}: thresholds {growth('threshold', n):3d}, intervals {growth('interval', n):3d}, lines in 2D {growth('linear2d', n):3d}, 2^n = {2 ** n}")
+`}
+hint="proj = P @ w: a line with normal w and offset b labels each point by the sign of w . x - b."
+solution={String.raw`
+  import numpy as np
+  import itertools
+
+  def growth(cls, n, seed=1):
+      g = np.random.default_rng(seed)
+      if cls in ("threshold", "interval"):
+          xs = np.sort(g.random(n))
+          cuts = np.r_[xs[0] - 0.1, (xs[:-1] + xs[1:]) / 2, xs[-1] + 0.1]
+          if cls == "threshold":
+              seen = {tuple((xs > c).astype(int)) for c in cuts}
+          else:
+              seen = {tuple(((xs > a) & (xs < b)).astype(int)) for a in cuts for b in cuts if b > a}
+              seen.add(tuple(np.zeros(n, int)))
+          return len(seen)
+      P = g.random((n, 2))                                   # points in general position
+      seen = set()
+      for ang in np.linspace(0, np.pi, 720, endpoint=False):
+          w = np.array([np.cos(ang), np.sin(ang)])
+          proj = P @ w
+          order = np.sort(proj)
+          offs = np.r_[order[0] - 0.1, (order[:-1] + order[1:]) / 2, order[-1] + 0.1]
+          for b in offs:
+              seen.add(tuple((proj > b).astype(int)))
+              seen.add(tuple((proj < b).astype(int)))        # the same line with the labels flipped
+      return len(seen)
+
+  for n in range(1, 8):
+      print(f"n = {n}: thresholds {growth('threshold', n):3d}, intervals {growth('interval', n):3d}, lines in 2D {growth('linear2d', n):3d}, 2^n = {2 ** n}")
+`} />
+
+Thresholds give $n + 1$ labelings, intervals about $n^2/2$, and lines in the plane 2, 4, 8, 14, 22, 32, 44. The first three are $2^n$: with up to three points, lines can do anything. At four points they manage 14 of 16, and the two they miss are the pairs of diagonally opposite labels of a convex quadrilateral. From then on the gap grows quickly: at $n = 7$ lines realise 44 of 128. That transition from "everything" to "a vanishing fraction" is what the VC dimension names.
+
+<Step n={2} title="Shattering and the VC dimension" minutes={30} />
+
+A class **shatters** a set of $n$ points if it realises all $2^n$ labelings of them. The **VC dimension** $d_{\text{VC}}$ is the largest $n$ for which *some* set of $n$ points is shattered. Note the quantifiers: *some* set shattered for $d_{\text{VC}}$, *no* set for $d_{\text{VC}} + 1$. Thresholds have $d_{\text{VC}} = 1$, intervals 2, linear classifiers in $d$ dimensions $d + 1$.
+
+<Figure caption="Lines in the plane shatter three points but not four. Step through the labellings to find the one no line can realise." credit="Interactive figure by Engram, after Vapnik and Chervonenkis (1971)." >
+  <Shattering />
+</Figure>
+
+<PyCell id="vcdim" title="Finding VC dimensions" tests={String.raw`
+  import numpy as np
+  def test_dims():
+      "the measured VC dimensions are 1, 2 and 3"
+      assert vc("threshold") == 1 and vc("interval") == 2 and vc("linear2d") == 3
+`} prompt="Write vc(cls), the largest n (up to 6) for which the growth function equals 2 to the n."
+code={String.raw`
+  def vc(cls, nmax=6):
+      best = 0
+      for n in range(1, nmax + 1):
+          if ...:
+              best = n
+      return best
+
+  for cls in ("threshold", "interval", "linear2d"):
+      print(f"{cls:10s} VC dimension {vc(cls)}")
+`}
+hint="if growth(cls, n) == 2 ** n:"
+solution={String.raw`
+  def vc(cls, nmax=6):
+      best = 0
+      for n in range(1, nmax + 1):
+          if growth(cls, n) == 2 ** n:
+              best = n
+      return best
+
+  for cls in ("threshold", "interval", "linear2d"):
+      print(f"{cls:10s} VC dimension {vc(cls)}")
+`} />
+
+The measured VC dimensions are 1, 2 and 3, matching the formulas. Note what the definition does not require: for lines in the plane, three collinear points cannot be shattered, but three points in general position can, and that is enough for $d_{\text{VC}} = 3$. The definition takes the best case for the class and the worst for the data, because the bound it supports must hold for every distribution, including one concentrated on the most awkward points.
+
+<Step n={3} title="Sauer's lemma" minutes={25} />
+
+<Derivation title="Polynomial growth below the VC dimension">
+<div>
+
+**Sauer's lemma** (also Shelah, and implicit in Vapnik and Chervonenkis, today's paper): if $d_{\text{VC}} = d$, then for all $n$,
+
+$$
+\Pi_{\mathcal H}(n) \le \sum_{i=0}^d\binom{n}{i} \le \left(\frac{en}{d}\right)^d.
+$$
+
+</div>
+<div>
+
+The content is the dichotomy. Either a class shatters samples of every size, so $\Pi = 2^n$ always and $d_{\text{VC}} = \infty$, or there is a first $n$ it cannot shatter, and from there the growth function is forced to be polynomial of degree $d$. Nothing between polynomial and exponential is possible.
+
+</div>
+<div>
+
+Substituting this into the union-bound argument of Day 1, with the sample split in two to handle the infinite class (the "ghost sample" or symmetrisation trick), gives the **VC generalisation bound**: with probability $1 - \delta$, for all $h \in \mathcal H$,
+
+$$
+L(h) \le \hat L(h) + \sqrt{\frac{8}{n}\left(d\log\left(\frac{2n}{d} + 1\right) + \log\frac{4}{\delta}\right)}.
+$$
+
+The key feature is that it depends on $\mathcal H$ only through $d$, and shrinks like $\sqrt{d/n}$.
+
+</div>
+</Derivation>
+
+<PyCell id="sauer" title="Checking Sauer's lemma" tests={String.raw`
+  import numpy as np
+  def test_sauer():
+      "measured growth functions never exceed Sauer's bound"
+      assert all(m <= s + 1e-9 for m, s in zip(measured, sauer_vals))
+  def test_tight():
+      "for thresholds and lines the bound is within a factor of 3"
+      assert measured[-1] > sauer_vals[-1] / 3
+`} prompt="Write sauer(n, d), the sum of binomial coefficients, and compare it with the measured growth function of linear classifiers in two dimensions for n up to 9."
+code={String.raw`
+  from math import comb
+  def sauer(n, d):
+      return ...
+
+  ns = list(range(1, 10))
+  measured = [growth("linear2d", n) for n in ns]
+  sauer_vals = [sauer(n, 3) for n in ns]
+  for n, m, s in zip(ns, measured, sauer_vals):
+      print(f"n = {n}: measured {m:3d}, Sauer bound {s:3d}, 2^n = {2 ** n:4d}")
+`}
+hint="return sum(comb(n, i) for i in range(d + 1))."
+solution={String.raw`
+  from math import comb
+  def sauer(n, d):
+      return sum(comb(n, i) for i in range(d + 1))
+
+  ns = list(range(1, 10))
+  measured = [growth("linear2d", n) for n in ns]
+  sauer_vals = [sauer(n, 3) for n in ns]
+  for n, m, s in zip(ns, measured, sauer_vals):
+      print(f"n = {n}: measured {m:3d}, Sauer bound {s:3d}, 2^n = {2 ** n:4d}")
+`} />
+
+The measured growth matches Sauer's bound exactly up to $n = 3$, where both are $2^n$, and then falls below it: 14 against 15 at four points, 74 against 130 at nine. The bound is not tight but it is the right shape, a cubic in $n$ for $d = 3$, against $2^n$ for an unrestricted class. At $n = 9$ that is 130 against 512, and at $n = 50$ it would be about 23,000 against $10^{15}$.
+
+<Step n={4} title="The VC bound in use" minutes={25} />
+
+<PyCell id="vcbound" title="What the bound promises" tests={String.raw`
+  import numpy as np
+  def test_shrinks():
+      "the bound's penalty shrinks as the sample grows"
+      assert pen(3, 10000) < pen(3, 1000) < pen(3, 100)
+  def test_vacuous():
+      "for a ten-million-parameter model with a million samples, the penalty exceeds 1"
+      assert pen(1e7, 1e6) > 1
+  def test_needed():
+      "about d times a constant samples are needed for a penalty of 0.1"
+      assert 200 < n_for(3, 0.1) / 3 < 20000
+`} prompt="Write pen(d, n), the VC penalty term with delta = 0.05, and n_for(d, target), the smallest n at which the penalty falls below a target. Evaluate them for a linear classifier and for a large network."
+code={String.raw`
+  def pen(d, n, delta=0.05):
+      return np.sqrt(...)
+
+  def n_for(d, target, delta=0.05):
+      n = 10
+      while pen(d, n, delta) > target and n < 10 ** 12:
+          n = int(n * 1.2) + 1
+      return n
+
+  for d, n in [(3, 100), (3, 1000), (3, 10000), (50, 1000), (1e7, 1e6)]:
+      print(f"d = {d:>9}, n = {n:>8}: penalty {pen(d, n):.3f}")
+  print(f"samples for a penalty of 0.1: d = 3 needs {n_for(3, 0.1)}, d = 50 needs {n_for(50, 0.1)}")
+`}
+hint="return np.sqrt(8 / n * (d * np.log(2 * n / d + 1) + np.log(4 / delta)))."
+solution={String.raw`
+  def pen(d, n, delta=0.05):
+      return np.sqrt(8 / n * (d * np.log(2 * n / d + 1) + np.log(4 / delta)))
+
+  def n_for(d, target, delta=0.05):
+      n = 10
+      while pen(d, n, delta) > target and n < 10 ** 12:
+          n = int(n * 1.2) + 1
+      return n
+
+  for d, n in [(3, 100), (3, 1000), (3, 10000), (50, 1000), (1e7, 1e6)]:
+      print(f"d = {d:>9}, n = {n:>8}: penalty {pen(d, n):.3f}")
+  print(f"samples for a penalty of 0.1: d = 3 needs {n_for(3, 0.1)}, d = 50 needs {n_for(50, 0.1)}")
+`} />
+
+For a linear classifier in the plane the penalty is 1.17 at 100 samples, which is vacuous since error cannot exceed 1, 0.44 at 1,000 and 0.16 at 10,000. A penalty of 0.1 needs about 29,000 samples for $d = 3$ and 440,000 for $d = 50$: roughly 10,000 samples per unit of VC dimension, which is far more than practice requires and is the price of a worst-case guarantee. For a model with VC dimension of order $10^7$ trained on $10^6$ samples, the penalty is 3.8. The bound is true and useless, which is the fact that drove the theory towards the margins, norms and algorithm-dependent quantities of the next three days.
+
+<Bridge title="Capacity in brains and machines"
+  neuro="Cover's 1965 counting theorem, the ancestor of these results, asks how many random labelings of n points a perceptron with d inputs can realise, and gives the answer that a perceptron's capacity is about 2d patterns. The same question is asked of real neurons: how many stimulus-response associations can a cell or a circuit store, and the answers shape theories of memory capacity in cerebellum and hippocampus."
+  ai="VC dimension explains the learnability of classical model classes and underpins structural risk minimisation, the principle behind support vector machines (Week 57). For deep networks it is close to the number of parameters, which makes the bound vacuous, and the theory has moved to margins, norms and algorithm-dependent quantities, which Days 3 to 5 take up.">
+
+Richness that matters is the number of behaviours on a sample, and one number controls it.
+
+</Bridge>
+
+<Quiz id="quiz" questions={[
+  { q: "The growth function counts...", options: ["Distinct labelings of n points a class can realise", "Hypotheses in the class", "Parameters", "Samples"], answer: 0, explain: "Step 1." },
+  { q: "A class shatters n points if...", options: ["It realises all 2ⁿ labelings of them", "It fits them with zero error once", "It has n parameters", "It is linear"], answer: 0, explain: "Step 2." },
+  { q: "VC dimension is the largest n such that...", options: ["Some set of n points is shattered", "Every set of n points is shattered", "No set is shattered", "The class has n hypotheses"], answer: 0, explain: "Step 2." },
+  { q: "Linear classifiers in d dimensions have VC dimension...", options: ["d + 1", "d", "2d", "Infinite"], answer: 0, explain: "Step 2." },
+  { q: "Sauer's lemma says the growth function is...", options: ["At most a degree-d polynomial once d is finite", "Always exponential", "Always linear", "Unbounded"], answer: 0, explain: "The derivation." },
+  { q: "The VC bound's penalty shrinks like...", options: ["√(d log n / n)", "d/n", "1/d", "n/d"], answer: 0, explain: "The derivation." },
+  { q: "For a model with VC dimension of order ten million and a million samples, the bound is...", options: ["Vacuous", "Tight", "Negative", "Exactly 0.5"], answer: 0, explain: "Step 4." },
+  { q: "Cover's theorem concerns...", options: ["How many random labelings a perceptron can realise", "The number of neurons in cortex", "Gradient descent", "The learning rate"], answer: 0, explain: "The bridge." },
+]} />
+
+<Flashcards cards={[
+  { front: "Growth function?", back: "$\\Pi_{\\mathcal H}(n)$: the most distinct labelings of any n points the class can produce." },
+  { front: "VC dimension?", back: "Largest n such that some set of n points is shattered (all $2^n$ labelings realised)." },
+  { front: "Sauer's lemma?", back: "$\\Pi_{\\mathcal H}(n) \\le \\sum_{i\\le d}\\binom ni \\le (en/d)^d$." },
+  { front: "VC generalisation bound?", back: "$L \\le \\hat L + \\sqrt{\\frac8n(d\\log\\frac{2en}d + \\log\\frac4\\delta)}$." },
+  { front: "VC dimensions?", back: "Thresholds 1, intervals 2, linear in d dimensions d + 1, nearest neighbour infinite." },
+]} />
+
+<Predict revisit question="What does the VC bound say about a network with ten million weights trained on a million images?" />
+
+<Key title="Before you go">
+<ul>
+<li>The growth function counts behaviours on a sample, not hypotheses.</li>
+<li>VC dimension is the largest sample some set of which is shattered.</li>
+<li>Sauer's lemma forces growth to be polynomial of degree d once d is finite.</li>
+<li>The VC bound shrinks as √(d log n / n) and is vacuous for modern networks.</li>
+</ul>
+</Key>
+
+<Reading>
+<ul>
+<li>Today's paper: Vapnik and Chervonenkis (1971), <em>On the uniform convergence of relative frequencies of events to their probabilities</em>, Theory of Probability and its Applications 16(2), 264 to 280.</li>
+<li>Cover (1965), <em>Geometrical and statistical properties of systems of linear inequalities with applications in pattern recognition</em>, IEEE Transactions on Electronic Computers EC-14(3), 326 to 334.</li>
+</ul>
+</Reading>
+
+<JournalPrompt prompt="A colleague says a model with more parameters always generalises worse. Using the VC dimension and the bound, explain in what sense that is a theorem, and in what sense the next three days will show it to be false." />

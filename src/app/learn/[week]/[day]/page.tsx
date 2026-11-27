@@ -9,6 +9,8 @@ import { Tutor } from "@/components/lesson/tutor";
 import { Colab } from "@/components/lesson/blocks";
 import { LessonBar } from "@/components/lesson/lesson-bar";
 import { paperById } from "@/data/papers";
+import { readingsFor } from "@/data/readings";
+import { DayBooks } from "@/components/lesson/book-reading";
 import { LESSONS } from "@content/index";
 
 type Params = { week: string; day: string };
@@ -114,6 +116,7 @@ export default async function LessonPage({ params }: { params: Promise<Params> }
                 <span aria-hidden>→</span>
               </Link>
             ) : null}
+            <DayBooks readings={readingsFor(id)} />
             <div className="mt-3 hidden sm:block"><Colab path={`w${String(w).padStart(3, "0")}/d${d}.ipynb`} label="Today's code as a Colab notebook" /></div>
             <div className="prose-engram mt-10">
               <lesson.Content />

@@ -302,3 +302,8 @@ export { SmootherLag } from "./smoother-lag";
 export { LdsRotation } from "./lds-rotation";
 export { SwitchingLds } from "./switching-lds";
 export { EmStarts } from "./em-starts";
+export { PacBound } from "./pac-bound";
+export { Shattering } from "./shattering";
+export { RademacherFit } from "./rademacher-fit";
+export { DoubleDescent } from "./double-descent";
+export { MinNorm } from "./min-norm";

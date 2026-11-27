@@ -1,0 +1,266 @@
+export const meta = {
+  title: "Double descent: when more parameters help",
+  intro: "Classical theory and the bounds of the last three days all point one way: more capacity, worse generalisation, so stop before the model can fit the data exactly. Modern practice does the opposite, training networks with far more parameters than data to zero training error, and they generalise well. The resolution is that the classical U-shaped curve is only the left half of the picture. Past the point where a model can just interpolate the data, test error can fall again. Today you produce that double-descent curve yourself, locate the peak, and find what removes it.",
+  goals: [
+    "Produce a double-descent curve with random-feature regression",
+    "Explain the peak at the interpolation threshold in terms of the smallest singular value",
+    "Show that ridge regularisation removes the peak",
+    "Distinguish double descent in model size, sample size and training time",
+  ],
+  plan: [
+    { label: "The classical picture and its failure", minutes: 20 },
+    { label: "Building the curve", minutes: 35 },
+    { label: "Why the peak", minutes: 25 },
+    { label: "Three kinds of double descent", minutes: 25 },
+    { label: "Quiz, flashcards, journal", minutes: 15 },
+  ],
+  paper: "nakkiran-2021",
+};
+
+<Predict question="A linear regression uses the first P of 400 available features, with 40 training points. Is the test error worst at P = 5, P = 40, or P = 300?" />
+
+<Step n={1} title="The classical picture and its failure" minutes={20} />
+
+The bias-variance picture of Week 54 says test error is U-shaped in capacity, and the bounds of Days 1 to 3 agree, adding a penalty that grows with complexity. Both suggest that a model which interpolates noisy data, driving training error to zero, must generalise badly. Zhang and colleagues (2017) demolished that intuition by showing that standard networks can fit ImageNet with random labels, so their capacity to memorise is complete, while the same networks trained on real labels generalise well. Capacity alone therefore cannot explain generalisation. Belkin and colleagues (2019) and Nakkiran and colleagues (2021), today's paper, mapped out what the curve actually looks like.
+
+<Video id="z64a7USuGX0" title="Why deep learning works unreasonably well" by="Welch Labs" note="A visual tour of overfitting, interpolation and double descent, showing how test error can fall again once a model has more parameters than data." />
+
+<Figure caption="Test error of a random-feature regression against the number of features, with 30 training points. The spike sits where features equal samples; a ridge penalty removes it." credit="Interactive figure by Engram, after Belkin and colleagues (2019) and Nakkiran and colleagues (2021)." >
+  <DoubleDescent />
+</Figure>
+
+<Step n={2} title="Building the curve" minutes={35} />
+
+The simplest model that shows double descent is **random-feature regression**: map each input through $P$ fixed random nonlinear features and fit a linear model by least squares. When $P < n$ the fit is ordinary least squares; when $P > n$ infinitely many weight vectors fit the data exactly, and the one that gradient descent from zero finds, and that numpy's `lstsq` returns, is the **minimum-norm** solution.
+
+<PyCell id="curve" title="A double-descent curve" tests={String.raw`
+  import numpy as np
+  def test_peak():
+      "test error peaks at the interpolation threshold, where features equal samples"
+      assert Ps[int(np.argmax(err))] == n_tr
+  def test_second_descent():
+      "error with many features is lower than at the peak and lower than at the classical optimum's neighbour"
+      assert err[-1] < err[int(np.argmax(err))] / 3
+  def test_interpolates():
+      "beyond the threshold the training error is essentially zero"
+      assert train_err[-1] < 1e-8
+`} prompt="A target depends weakly on 400 features and 40 points are observed. Complete the fit with numpy's lstsq, which returns the minimum-norm solution when the system is underdetermined, and sweep the number of features used from 2 to 400, recording training and test error."
+code={String.raw`
+  import numpy as np
+  import matplotlib.pyplot as plt
+  g0 = np.random.default_rng(674)
+  n_tr, D = 40, 400
+  beta = g0.normal(size=D) / np.sqrt(D)                    # the true weights spread over all D features
+  X_tr = g0.normal(size=(n_tr, D)); y_tr = X_tr @ beta + 0.3 * g0.normal(size=n_tr)
+  X_te = g0.normal(size=(4000, D)); y_te = X_te @ beta
+
+  Ps = [2, 5, 10, 20, 30, 35, 38, 40, 42, 45, 50, 60, 80, 120, 200, 300, 400]
+  err, train_err = [], []
+  for P in Ps:
+      A = X_tr[:, :P]                                      # use the first P features
+      w = ...                                              # minimum-norm least-squares solution
+      train_err.append(np.mean((y_tr - A @ w) ** 2))
+      err.append(min(np.mean((y_te - X_te[:, :P] @ w) ** 2), 1e3))
+  for P, e, t in zip(Ps, err, train_err):
+      if P in (5, 20, 40, 60, 200, 400):
+          print(f"P = {P:3d}: training error {t:.2e}, test error {e:.4f}")
+  print(f"peak at P = {Ps[int(np.argmax(err))]} (n = {n_tr}), error there {max(err):.2f}; with 400 features {err[-1]:.4f}")
+  plt.semilogx(Ps, np.minimum(err, 8), "o-"); plt.axvline(n_tr, ls="--", c="k"); plt.xlabel("features used"); plt.ylabel("test error"); plt.show()
+`}
+hint="w = np.linalg.lstsq(A, y_tr, rcond=None)[0]."
+solution={String.raw`
+  import numpy as np
+  import matplotlib.pyplot as plt
+  g0 = np.random.default_rng(674)
+  n_tr, D = 40, 400
+  beta = g0.normal(size=D) / np.sqrt(D)                    # the true weights spread over all D features
+  X_tr = g0.normal(size=(n_tr, D)); y_tr = X_tr @ beta + 0.3 * g0.normal(size=n_tr)
+  X_te = g0.normal(size=(4000, D)); y_te = X_te @ beta
+
+  Ps = [2, 5, 10, 20, 30, 35, 38, 40, 42, 45, 50, 60, 80, 120, 200, 300, 400]
+  err, train_err = [], []
+  for P in Ps:
+      A = X_tr[:, :P]                                      # use the first P features
+      w = np.linalg.lstsq(A, y_tr, rcond=None)[0]           # minimum-norm least-squares solution
+      train_err.append(np.mean((y_tr - A @ w) ** 2))
+      err.append(min(np.mean((y_te - X_te[:, :P] @ w) ** 2), 1e3))
+  for P, e, t in zip(Ps, err, train_err):
+      if P in (5, 20, 40, 60, 200, 400):
+          print(f"P = {P:3d}: training error {t:.2e}, test error {e:.4f}")
+  print(f"peak at P = {Ps[int(np.argmax(err))]} (n = {n_tr}), error there {max(err):.2f}; with 400 features {err[-1]:.4f}")
+  plt.semilogx(Ps, np.minimum(err, 8), "o-"); plt.axvline(n_tr, ls="--", c="k"); plt.xlabel("features used"); plt.ylabel("test error"); plt.show()
+`} />
+
+Training error is positive up to 40 features and exactly zero beyond, since the model can then interpolate. Test error is 0.98 with 10 features, rises to 6.9 at exactly 40, where features equal samples, and then falls back to 0.85 with all 400, lower than anywhere in the classical regime. The best model here is the largest, and the worst is the one that just barely fits the data. Note also that the second descent is not a trick of this example: the 400-feature model is using every feature the truth depends on, and the minimum-norm solution spreads the fit across them rather than forcing a few to do all the work.
+
+<Step n={3} title="Why the peak" minutes={25} />
+
+At $P = n$ the feature matrix is square and generically invertible, but barely: its smallest singular value is tiny, so the unique interpolating solution has an enormous norm and swings wildly between the data points. With $P$ slightly less there is no interpolation and the residual absorbs the noise; with $P$ much larger there are many interpolating solutions and the minimum-norm one is smooth. The peak is a conditioning problem, not a conceptual one.
+
+<PyCell id="why" title="The smallest singular value and the norm" tests={String.raw`
+  import numpy as np
+  def test_smin():
+      "the smallest singular value is smallest at the interpolation threshold"
+      assert Ps2[int(np.argmin(smin))] == n_tr
+  def test_norm():
+      "the fitted weight norm peaks there too"
+      assert Ps2[int(np.argmax(norms))] == n_tr
+`} prompt="For the same sweep, record the smallest singular value of the feature matrix and the norm of the fitted weights."
+code={String.raw`
+  Ps2 = [10, 20, 30, 38, 40, 42, 50, 80, 200, 400]
+  smin, norms = [], []
+  for P in Ps2:
+      A = X_tr[:, :P]
+      sv = np.linalg.svd(A, compute_uv=False)
+      smin.append(...)                                      # smallest singular value
+      w = np.linalg.lstsq(A, y_tr, rcond=None)[0]
+      norms.append(np.linalg.norm(w))
+  for P, s_, nn in zip(Ps2, smin, norms):
+      print(f"P = {P:3d}: smallest singular value {s_:.2e}, weight norm {nn:.2f}")
+`}
+hint="smin.append(sv.min())."
+solution={String.raw`
+  Ps2 = [10, 20, 30, 38, 40, 42, 50, 80, 200, 400]
+  smin, norms = [], []
+  for P in Ps2:
+      A = X_tr[:, :P]
+      sv = np.linalg.svd(A, compute_uv=False)
+      smin.append(sv.min())                                 # smallest singular value
+      w = np.linalg.lstsq(A, y_tr, rcond=None)[0]
+      norms.append(np.linalg.norm(w))
+  for P, s_, nn in zip(Ps2, smin, norms):
+      print(f"P = {P:3d}: smallest singular value {s_:.2e}, weight norm {nn:.2f}")
+`} />
+
+The smallest singular value of the feature matrix is 0.30 at $P = 40$ and 14 at $P = 400$, and the fitted weight norm follows the opposite pattern, peaking at 2.5 at the threshold and falling to 0.27. At the threshold the matrix is square and nearly singular, so the unique solution must use large, cancelling weights to pass through every point, and those weights behave wildly on new inputs. Beyond it the system is underdetermined and the minimum-norm choice has room to be small.
+
+<PyCell id="ridge" title="Ridge removes the peak" tests={String.raw`
+  import numpy as np
+  def test_flat():
+      "with a ridge penalty the curve is nearly flat: no peak at the threshold"
+      assert max(err_ridge) < 1.5 * min(err_ridge)
+  def test_better():
+      "the regularised error at the interpolation threshold is several times smaller"
+      assert err_ridge[Ps.index(n_tr)] < 0.2 * err[Ps.index(n_tr)]
+`} prompt="Repeat the sweep with a ridge penalty of 20 and compare the two curves."
+code={String.raw`
+  lam = 20.0
+  err_ridge = []
+  for P in Ps:
+      A = X_tr[:, :P]
+      w = ...                                               # ridge solution
+      err_ridge.append(np.mean((y_te - X_te[:, :P] @ w) ** 2))
+  for P, e0, e1 in zip(Ps, err, err_ridge):
+      if P in (20, 38, 40, 42, 80, 400):
+          print(f"P = {P:3d}: plain {e0:9.4f}, ridge {e1:.4f}")
+  print(f"ridge curve: best {min(err_ridge):.4f}, worst {max(err_ridge):.4f}")
+`}
+hint="w = np.linalg.solve(A.T @ A + lam * np.eye(P), A.T @ y_tr) works for any P, since the penalty makes the system invertible."
+solution={String.raw`
+  lam = 20.0
+  err_ridge = []
+  for P in Ps:
+      A = X_tr[:, :P]
+      w = np.linalg.solve(A.T @ A + lam * np.eye(P), A.T @ y_tr)   # ridge solution
+      err_ridge.append(np.mean((y_te - X_te[:, :P] @ w) ** 2))
+  for P, e0, e1 in zip(Ps, err, err_ridge):
+      if P in (20, 38, 40, 42, 80, 400):
+          print(f"P = {P:3d}: plain {e0:9.4f}, ridge {e1:.4f}")
+  print(f"ridge curve: best {min(err_ridge):.4f}, worst {max(err_ridge):.4f}")
+`} />
+
+With a ridge penalty of 20, the curve is nearly flat: from 0.85 to 1.04 across the whole sweep, against 0.85 to 6.9 without it. The penalty forbids the large cancelling weights that cause the peak, so the pathology disappears. This is why double descent is rarely visible in well-tuned models, and it is also the practical advice: if you must sit near the interpolation threshold, regularise; otherwise go well past it.
+
+<Step n={4} title="Three kinds of double descent" minutes={25} />
+
+Nakkiran and colleagues showed the same non-monotonicity in three directions. **Model-wise**: error against model size, as above. **Sample-wise**: for a fixed model, adding data can briefly make things worse, when the sample size approaches the model's capacity. **Epoch-wise**: during training of a fixed network, test error can fall, rise and fall again. They unified these with an "effective model complexity": the largest sample size on which the training procedure reaches near-zero error. Trouble appears whenever that quantity is near the actual sample size.
+
+<PyCell id="sample" title="More data, briefly worse" tests={String.raw`
+  import numpy as np
+  def test_nonmonotone():
+      "with a fixed model, test error is not monotone in the number of samples"
+      assert max(curve_n[1:]) > curve_n[0] or any(curve_n[i] > curve_n[i - 1] for i in range(1, len(curve_n)))
+  def test_peak_at_P():
+      "the worst sample size is close to the number of features"
+      assert abs(ns[int(np.argmax(curve_n))] - P_fixed) <= 10
+`} prompt="Fix the first 60 features and vary the number of training points from 10 to 400. Record test error at each, averaged over 20 draws of the training set."
+code={String.raw`
+  P_fixed = 60
+  ns = [10, 20, 40, 50, 55, 60, 65, 75, 100, 150, 250, 400]
+  gs = np.random.default_rng(6741)
+  curve_n = []
+  for nn in ns:
+      tot = 0.0
+      for rep in range(20):
+          Xn = gs.normal(size=(nn, D)); yn = Xn @ beta + 0.3 * gs.normal(size=nn)
+          w = np.linalg.lstsq(Xn[:, :P_fixed], yn, rcond=None)[0]
+          tot += min(np.mean((y_te - X_te[:, :P_fixed] @ w) ** 2), 1e3) / 20
+      curve_n.append(...)
+  for nn, e in zip(ns, curve_n):
+      print(f"n = {nn:3d}: test error {e:.4f}")
+`}
+hint="curve_n.append(tot)."
+solution={String.raw`
+  P_fixed = 60
+  ns = [10, 20, 40, 50, 55, 60, 65, 75, 100, 150, 250, 400]
+  gs = np.random.default_rng(6741)
+  curve_n = []
+  for nn in ns:
+      tot = 0.0
+      for rep in range(20):
+          Xn = gs.normal(size=(nn, D)); yn = Xn @ beta + 0.3 * gs.normal(size=nn)
+          w = np.linalg.lstsq(Xn[:, :P_fixed], yn, rcond=None)[0]
+          tot += min(np.mean((y_te - X_te[:, :P_fixed] @ w) ** 2), 1e3) / 20
+      curve_n.append(tot)
+  for nn, e in zip(ns, curve_n):
+      print(f"n = {nn:3d}: test error {e:.4f}")
+`} />
+
+With the model fixed at 60 features, test error rises from 1.02 at 10 samples to a spike of 434 at exactly 60 samples, then falls back to 0.90 at 400. More data made things worse, by a factor of 400, over a range of sample sizes. The mechanism is the same as before, seen along the other axis: trouble comes when the sample size and the model's capacity are comparable. It is a useful warning for practice, since it means that a model that works at one dataset size can fail at another without anything else changing.
+
+<Bridge title="Overparameterisation in brains and machines"
+  neuro="The brain is spectacularly overparameterised: about $10^{14}$ synapses against a lifetime of experience, so by classical counting it should overfit everything. Double descent suggests the question is wrong: what matters is what the learning rule implicitly prefers among the many solutions that fit, which in neural terms is a question about plasticity rules, noise and homeostatic constraints rather than about counting synapses."
+  ai="Double descent reframed the practical advice of deep learning: do not stop at the interpolation threshold, go past it, and regularise rather than shrink. It also explains why early stopping and weight decay often make the curve monotone again, which is why the phenomenon is rarely seen in well-tuned production models.">
+
+Past the interpolation threshold, what matters is which interpolating solution you get.
+
+</Bridge>
+
+<Quiz id="quiz" questions={[
+  { q: "Double descent means test error...", options: ["Falls, rises at the interpolation threshold, then falls again", "Always falls", "Always rises", "Is flat"], answer: 0, explain: "Step 1." },
+  { q: "The interpolation threshold is where...", options: ["The model can just fit the training data exactly", "Training starts", "The learning rate changes", "Error is lowest"], answer: 0, explain: "Step 2." },
+  { q: "Beyond the threshold, least squares returns...", options: ["The minimum-norm interpolating solution", "A random solution", "No solution", "The ridge solution"], answer: 0, explain: "Step 2." },
+  { q: "The peak occurs because...", options: ["The feature matrix is badly conditioned, so the fit has a huge norm", "The model has too few parameters", "The data are noisy", "Training fails"], answer: 0, explain: "Step 3." },
+  { q: "Adding a ridge penalty...", options: ["Removes the peak", "Makes it larger", "Has no effect", "Moves it to larger P"], answer: 0, explain: "Step 3." },
+  { q: "Sample-wise double descent means...", options: ["More data can briefly hurt", "More data always helps", "Data must be balanced", "Error is flat in n"], answer: 0, explain: "Step 4." },
+  { q: "Epoch-wise double descent is about...", options: ["Test error during training of a fixed model", "Model size", "Sample size", "The learning rate"], answer: 0, explain: "Step 4." },
+  { q: "Zhang and colleagues showed that networks can...", options: ["Fit random labels perfectly and still generalise on real labels", "Never overfit", "Only fit smooth functions", "Not reach zero training error"], answer: 0, explain: "Step 1." },
+]} />
+
+<Flashcards cards={[
+  { front: "Double descent?", back: "Test error is U-shaped below the interpolation threshold, peaks at it, and falls again beyond it." },
+  { front: "Interpolation threshold?", back: "Where capacity first allows zero training error, typically parameters = samples." },
+  { front: "Minimum-norm solution?", back: "Among interpolating solutions, the one with smallest norm; what gradient descent from zero and lstsq return." },
+  { front: "Why the peak?", back: "The feature matrix is nearly singular there, so the unique interpolant has a huge norm." },
+  { front: "Three double descents?", back: "Model-wise, sample-wise and epoch-wise, unified by effective model complexity (Nakkiran and colleagues, 2021)." },
+]} />
+
+<Predict revisit question="Was the error worst with 5, 30 or 300 features?" />
+
+<Key title="Before you go">
+<ul>
+<li>The classical U-shape is only the part of the curve below interpolation.</li>
+<li>Past the threshold, error can fall again as the minimum-norm solution becomes smoother.</li>
+<li>The peak is a conditioning effect and is removed by regularisation.</li>
+<li>Non-monotonicity appears in model size, sample size and training time alike.</li>
+</ul>
+</Key>
+
+<Reading>
+<ul>
+<li>Today's paper: Nakkiran, Kaplun, Bansal, Yang, Barak and Sutskever (2021), <em>Deep double descent: where bigger models and more data hurt</em>, Journal of Statistical Mechanics 2021, 124003.</li>
+<li>Zhang, Bengio, Hardt, Recht and Vinyals (2021), <em>Understanding deep learning (still) requires rethinking generalization</em>, Communications of the ACM 64(3), 107 to 115.</li>
+</ul>
+</Reading>
+
+<JournalPrompt prompt="If capacity does not explain generalisation, what does? Write your current best answer in three sentences, and note what tomorrow's lesson would have to show to change it." />

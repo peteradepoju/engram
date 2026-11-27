@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { SHELF, bookLink, weeksUsingBook } from "@/data/readings";
 import { HUB_SECTIONS } from "../sections";
-import { BOOKS, CHANNELS, TOOLS, DATASETS, PLACES, EVENTS, COMMUNITIES, GLOSSARY } from "@/data/hub";
+import { CHANNELS, TOOLS, DATASETS, PLACES, EVENTS, COMMUNITIES, GLOSSARY } from "@/data/hub";
 
 type Params = { section: string };
 
@@ -31,14 +32,30 @@ export default async function HubSection({ params }: { params: Promise<Params> }
       <div className="mt-6">
         {s.id === "library" && (
           <ul className="space-y-3">
-            {BOOKS.map((b) => (
-              <li key={b.title} className="card p-4">
-                <div className="flex flex-wrap items-baseline gap-2"><span className="font-semibold">{b.title}</span><span className="text-sm text-ink-3">{b.authors} · {b.year}</span></div>
-                <div className="mt-1 flex flex-wrap gap-1.5"><span className="chip">{b.topic}</span><span className="chip">{b.weeks}</span></div>
-                <p className="mt-2 text-sm text-ink-2">{b.how}</p>
-                <div className="mt-2 text-sm">{b.free ? <a {...ext} href={b.free} className="text-accent underline">Official free version ↗</a> : <a {...ext} href={b.publisher} className="text-accent underline">Publisher or official materials ↗</a>}</div>
-              </li>
-            ))}
+            {Object.entries(SHELF).map(([id, b]) => {
+              const weeks = weeksUsingBook(id);
+              const span = weeks.length ? (weeks.length === 1 ? `Week ${weeks[0]}` : `Weeks ${weeks[0]} to ${weeks[weeks.length - 1]}`) : "Reference";
+              const href = bookLink(b);
+              return (
+                <li key={id} className="card p-4">
+                  <div className="flex flex-wrap items-baseline gap-2">
+                    <span className="font-semibold">{b.title}</span>
+                    <span className="text-sm text-ink-3">{b.authors} · {b.edition ? `${b.edition}, ` : ""}{b.year}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    <span className="chip">{b.field}</span>
+                    <span className="chip">{span}</span>
+                    {weeks.length ? <span className="chip">{weeks.length} week{weeks.length === 1 ? "" : "s"}</span> : null}
+                  </div>
+                  <p className="mt-2 text-sm text-ink-2">{b.short}</p>
+                  <div className="mt-2 text-sm">
+                    {b.free
+                      ? <a {...ext} href={b.free} className="text-accent underline">Official free version ↗</a>
+                      : href ? <a {...ext} href={href} className="text-accent underline">Publisher or official materials ↗</a> : null}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
         {s.id === "videos" && (

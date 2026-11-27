@@ -1,0 +1,341 @@
+export const meta = {
+  title: "Rademacher complexity and margin bounds",
+  intro: "VC dimension counts the labelings a class can produce, which makes it blind to two things that matter: the data distribution, since it takes the worst case, and the scale of the functions, since it sees only signs. Rademacher complexity fixes both. It measures how well a class can fit random labels on the data you actually have, and it can be estimated by simulation. Combined with the margin, how confidently a classifier separates the data, it gives bounds that explain why a support vector machine with infinitely many features still generalises.",
+  goals: [
+    "Define empirical Rademacher complexity and estimate it by simulation",
+    "State the Rademacher generalisation bound and check it numerically",
+    "Compute the Rademacher complexity of linear classes with bounded norm",
+    "Explain margin bounds and why they rescue large-margin classifiers from the VC bound",
+  ],
+  plan: [
+    { label: "Fitting random labels", minutes: 25 },
+    { label: "The bound", minutes: 30 },
+    { label: "Norms, not dimensions", minutes: 25 },
+    { label: "Margins", minutes: 25 },
+    { label: "Quiz, flashcards, journal", minutes: 15 },
+  ],
+  paper: "bartlett-mendelson-2002",
+};
+
+<Predict question="A linear classifier in a thousand dimensions is fitted to a hundred points. Its VC dimension is 1,001, far more than the sample. Can anything be said about its generalisation?" />
+
+<Step n={1} title="Fitting random labels" minutes={25} />
+
+The **empirical Rademacher complexity** of a class $\mathcal F$ on a sample $S = \{\mathbf x_1, \dots, \mathbf x_n\}$ is
+
+$$
+\hat{\mathfrak R}_S(\mathcal F) = E_{\boldsymbol\sigma}\left[\sup_{f \in \mathcal F}\frac1n\sum_{i=1}^n\sigma_if(\mathbf x_i)\right],
+$$
+
+with $\sigma_i$ independent and equal to $\pm1$ with probability one half. It is the expected best correlation between a function in the class and a random sign pattern: a direct measure of how well the class can fit noise, on this data. Unlike VC dimension it is a property of the class *and* the sample, and it can be estimated by drawing sign patterns and fitting.
+
+<Figure caption="Random ±1 labels and the best fit from a class of polynomials. Raise the degree until the class can fit any labelling." credit="Interactive figure by Engram, after Bartlett and Mendelson (2002)." >
+  <RademacherFit />
+</Figure>
+
+<PyCell id="estimate" title="Estimating Rademacher complexity" tests={String.raw`
+  import numpy as np
+  def test_monotone():
+      "complexity grows with the degree of the polynomial class"
+      assert rad[0] < rad[3] < rad[-1]
+  def test_saturate():
+      "at degree n - 1 the class fits any labelling, so the complexity is close to 1"
+      assert rad[-1] > 0.95
+`} prompt="Write rademacher(fit_fn, n, reps), which draws random sign vectors, fits the class, and averages the correlation of the fit (clipped to [-1, 1]) with the signs. Estimate it for polynomial classes of degree 0 to 19 on 20 points."
+code={String.raw`
+  import numpy as np
+  import matplotlib.pyplot as plt
+  n = 20
+  xs = np.linspace(-1, 1, n)
+
+  def fit_poly(deg, sig):
+      V = np.vander(xs, deg + 1)
+      w = np.linalg.lstsq(V, sig, rcond=None)[0]
+      return np.clip(V @ w, -1, 1)
+
+  def rademacher(fit_fn, reps=200, seed=0):
+      g = np.random.default_rng(seed)
+      tot = 0.0
+      for r in range(reps):
+          sig = g.choice([-1.0, 1.0], size=n)
+          f = fit_fn(sig)
+          tot += ... / reps
+      return tot
+
+  degs = list(range(20))
+  rad = [rademacher(lambda s, d=d: fit_poly(d, s)) for d in degs]
+  for d in (0, 1, 3, 7, 12, 19):
+      print(f"degree {d:2d}: Rademacher complexity {rad[d]:.3f}")
+  plt.plot(degs, rad, "o-"); plt.xlabel("polynomial degree"); plt.ylabel("Rademacher complexity"); plt.show()
+`}
+hint="tot += np.mean(sig * f) / reps."
+solution={String.raw`
+  import numpy as np
+  import matplotlib.pyplot as plt
+  n = 20
+  xs = np.linspace(-1, 1, n)
+
+  def fit_poly(deg, sig):
+      V = np.vander(xs, deg + 1)
+      w = np.linalg.lstsq(V, sig, rcond=None)[0]
+      return np.clip(V @ w, -1, 1)
+
+  def rademacher(fit_fn, reps=200, seed=0):
+      g = np.random.default_rng(seed)
+      tot = 0.0
+      for r in range(reps):
+          sig = g.choice([-1.0, 1.0], size=n)
+          f = fit_fn(sig)
+          tot += np.mean(sig * f) / reps
+      return tot
+
+  degs = list(range(20))
+  rad = [rademacher(lambda s, d=d: fit_poly(d, s)) for d in degs]
+  for d in (0, 1, 3, 7, 12, 19):
+      print(f"degree {d:2d}: Rademacher complexity {rad[d]:.3f}")
+  plt.plot(degs, rad, "o-"); plt.xlabel("polynomial degree"); plt.ylabel("Rademacher complexity"); plt.show()
+`} />
+
+A constant function has a Rademacher complexity of 0.05 on 20 points: it can barely correlate with random signs, and only by chance. The complexity rises steadily with the degree, reaching 1.0 at degree 19, where a polynomial through 20 points fits any labelling exactly. Between those extremes the number is a graded measure of capacity, unlike the VC dimension which would jump from one integer to the next. It is also measured on these 20 points: a class that is flexible on one input distribution may be rigid on another, and Rademacher complexity sees the difference.
+
+<Step n={2} title="The bound" minutes={30} />
+
+<Derivation title="From Rademacher complexity to generalisation">
+<div>
+
+For a class of functions taking values in $[0, 1]$, with probability at least $1 - \delta$, for every $f \in \mathcal F$,
+
+$$
+E[f] \le \frac1n\sum_if(\mathbf x_i) + 2\hat{\mathfrak R}_S(\mathcal F) + 3\sqrt{\frac{\log(2/\delta)}{2n}}.
+$$
+
+</div>
+<div>
+
+The proof has two parts. **Concentration**: the quantity $\sup_f(E[f] - \hat E[f])$ changes by at most $1/n$ if one sample is replaced, so McDiarmid's inequality says it is within $\sqrt{\log(1/\delta)/2n}$ of its mean. **Symmetrisation**: that mean is at most twice the Rademacher complexity, which is shown by introducing a second independent sample and noticing that swapping points between the samples is the same as flipping signs.
+
+</div>
+<div>
+
+Applied to the loss class of a classifier, this gives a generalisation bound. Its virtue over the VC bound is that $\hat{\mathfrak R}_S$ is computable from the data you have and reflects the actual distribution; its cost is that it must be estimated, and the estimate requires optimising over the class for each sign pattern. Bartlett and Mendelson (2002), today's paper, developed the structural results that make it usable, including how complexity behaves under composition and under Lipschitz losses.
+
+</div>
+</Derivation>
+
+<PyCell id="bound" title="Checking the bound" tests={String.raw`
+  import numbers, numpy as np
+  def test_holds():
+      "the bound holds for every degree tried"
+      assert all(g <= b + 1e-9 for g, b in zip(gaps, bounds))
+  def test_grows():
+      "both the actual gap and the bound grow with the degree"
+      assert gaps[-1] > gaps[0] and bounds[-1] > bounds[0]
+`} prompt="For polynomial regression on a smooth function with noise, measure the gap between test and training error for degrees 1 to 15, and compare it with 2 times the Rademacher complexity plus the concentration term (delta = 0.05)."
+code={String.raw`
+  g0 = np.random.default_rng(673)
+  f_true = lambda x: np.sin(2 * x)
+  y = f_true(xs) + 0.2 * g0.normal(size=n)
+  x_te = np.linspace(-1, 1, 500); y_te = f_true(x_te)
+
+  gaps, bounds = [], []
+  for d in range(1, 16):
+      V = np.vander(xs, d + 1)
+      w = np.linalg.lstsq(V, y, rcond=None)[0]
+      tr = np.mean(np.clip((y - V @ w) ** 2, 0, 1))
+      te = np.mean(np.clip((y_te - np.vander(x_te, d + 1) @ w) ** 2, 0, 1))
+      gaps.append(te - tr)
+      bounds.append(...)
+  for d, gp, bd in zip(range(1, 16), gaps, bounds):
+      if d in (1, 3, 7, 11, 15):
+          print(f"degree {d:2d}: actual gap {gp:+.3f}, bound {bd:.3f}")
+`}
+hint="bounds.append(2 * rad[d] + 3 * np.sqrt(np.log(2 / 0.05) / (2 * n)))."
+solution={String.raw`
+  g0 = np.random.default_rng(673)
+  f_true = lambda x: np.sin(2 * x)
+  y = f_true(xs) + 0.2 * g0.normal(size=n)
+  x_te = np.linspace(-1, 1, 500); y_te = f_true(x_te)
+
+  gaps, bounds = [], []
+  for d in range(1, 16):
+      V = np.vander(xs, d + 1)
+      w = np.linalg.lstsq(V, y, rcond=None)[0]
+      tr = np.mean(np.clip((y - V @ w) ** 2, 0, 1))
+      te = np.mean(np.clip((y_te - np.vander(x_te, d + 1) @ w) ** 2, 0, 1))
+      gaps.append(te - tr)
+      bounds.append(2 * rad[d] + 3 * np.sqrt(np.log(2 / 0.05) / (2 * n)))
+  for d, gp, bd in zip(range(1, 16), gaps, bounds):
+      if d in (1, 3, 7, 11, 15):
+          print(f"degree {d:2d}: actual gap {gp:+.3f}, bound {bd:.3f}")
+`} />
+
+The bound holds at every degree, as it must, and both it and the actual gap grow with the degree, which is the qualitative behaviour we want. Quantitatively it is very loose: at degree 15 the actual gap is 0.14 and the bound is 2.43, a bound on a quantity that cannot exceed 1. With only 20 points the concentration term alone is 0.44, and the factor 2 on the complexity is generous. Loose bounds of the right shape are still useful for choosing between models, which is the idea behind structural risk minimisation, but they do not predict errors.
+
+<Step n={3} title="Norms, not dimensions" minutes={25} />
+
+For linear functions $f(\mathbf x) = \mathbf w^\top\mathbf x$ with $\lVert\mathbf w\rVert \le B$ and $\lVert\mathbf x_i\rVert \le R$, the Rademacher complexity has a clean closed form:
+
+$$
+\hat{\mathfrak R}_S \le \frac{BR}{\sqrt n},
+$$
+
+with **no dimension anywhere**. A linear classifier in a million dimensions, or in the infinite-dimensional space of a kernel, has small complexity provided its weight norm is small. That is why regularisation controls generalisation even when parameters outnumber data, and why the VC bound's dependence on dimension was the wrong story.
+
+<PyCell id="norms" title="Complexity without dimension" tests={String.raw`
+  import numpy as np
+  def test_formula():
+      "the simulated complexity of the norm-bounded class is close to B R / sqrt(n), and roughly the same in 10 and 1,000 dimensions"
+      assert abs(sim10 / theory - 1) < 0.25 and abs(sim1000 / theory - 1) < 0.25
+`} prompt="For a norm-bounded linear class, the supremum over w has a closed form: the best correlation with signs sigma is B times the norm of the average of sigma_i x_i. Estimate the Rademacher complexity by simulation in 10 and in 1,000 dimensions, with inputs on the unit sphere, and compare with B R / sqrt(n)."
+code={String.raw`
+  def rad_linear(dim, n_, B=1.0, reps=400, seed=0):
+      g = np.random.default_rng(seed)
+      X = g.normal(size=(n_, dim)); X /= np.linalg.norm(X, axis=1, keepdims=True)   # R = 1
+      tot = 0.0
+      for r in range(reps):
+          sig = g.choice([-1.0, 1.0], size=n_)
+          tot += ... / reps                             # sup over ||w|| <= B of (1/n) sum sigma_i w . x_i
+      return tot
+
+  n_lin = 50
+  sim10, sim1000 = rad_linear(10, n_lin), rad_linear(1000, n_lin)
+  theory = 1.0 * 1.0 / np.sqrt(n_lin)
+  print(f"simulated: 10 dimensions {sim10:.4f}, 1,000 dimensions {sim1000:.4f}; B R / sqrt(n) = {theory:.4f}")
+`}
+hint="tot += B * np.linalg.norm(sig @ X) / n_ / reps."
+solution={String.raw`
+  def rad_linear(dim, n_, B=1.0, reps=400, seed=0):
+      g = np.random.default_rng(seed)
+      X = g.normal(size=(n_, dim)); X /= np.linalg.norm(X, axis=1, keepdims=True)   # R = 1
+      tot = 0.0
+      for r in range(reps):
+          sig = g.choice([-1.0, 1.0], size=n_)
+          tot += B * np.linalg.norm(sig @ X) / n_ / reps   # sup over ||w|| <= B of (1/n) sum sigma_i w . x_i
+      return tot
+
+  n_lin = 50
+  sim10, sim1000 = rad_linear(10, n_lin), rad_linear(1000, n_lin)
+  theory = 1.0 * 1.0 / np.sqrt(n_lin)
+  print(f"simulated: 10 dimensions {sim10:.4f}, 1,000 dimensions {sim1000:.4f}; B R / sqrt(n) = {theory:.4f}")
+`} />
+
+In 10 dimensions and in 1,000, the simulated complexity is 0.136 and 0.141 against the theoretical $BR/\sqrt n = 0.141$. The dimension does not appear, only the norms and the sample size. This is the key fact behind kernel methods: mapping into an infinite-dimensional feature space costs nothing in complexity as long as the weight norm stays bounded, which is exactly what the regularised objective of a support vector machine controls. The VC dimension of that infinite-dimensional class is infinite, and the Rademacher bound is finite.
+
+<Step n={4} title="Margins" minutes={25} />
+
+A classifier's **margin** on an example is $y_if(\mathbf x_i)$, how confidently and correctly it is classified. **Margin bounds** replace the training error by the fraction of examples with margin below some $\gamma$, and pay a complexity term divided by $\gamma$:
+
+$$
+L(h) \le \hat L_\gamma(h) + \frac{2\hat{\mathfrak R}_S(\mathcal F)}{\gamma} + 3\sqrt{\frac{\log(2/\delta)}{2n}}.
+$$
+
+A classifier that separates the data by a wide margin can therefore be guaranteed to generalise even when the class is huge, which is the theory behind support vector machines (Week 57) and behind margin-based explanations of boosting's resistance to overfitting (Week 58).
+
+<PyCell id="margin" title="Margin against complexity" tests={String.raw`
+  import numpy as np
+  def test_tradeoff():
+      "the margin bound has a minimum at an intermediate gamma"
+      k = int(np.argmin(bnd))
+      assert 0 < k < len(gams) - 1
+  def test_beats_vc():
+      "at its best gamma the margin bound is far below the VC bound for this dimension"
+      assert min(bnd) < vc_pen / 2
+`} prompt="Keep only points that are well separated from the true boundary, train a margin-maximising linear classifier on 1,000 of them in 200 dimensions, complete and compute the margin bound as a function of gamma, and compare its minimum with the VC bound for this dimension."
+code={String.raw`
+  gm = np.random.default_rng(6731)
+  n_m, dim_m = 1000, 200
+  w_star = gm.normal(size=dim_m); w_star /= np.linalg.norm(w_star)
+  Xm = gm.normal(size=(30000, dim_m)); Xm /= np.linalg.norm(Xm, axis=1, keepdims=True)
+  keep = np.abs(Xm @ w_star) > 0.12                     # keep only points well clear of the boundary
+  Xm = Xm[keep][:n_m]
+  ym = np.sign(Xm @ w_star)
+  w = np.zeros(dim_m)
+  for it in range(4000):                                   # simple margin-maximising ascent
+      i = int(np.argmin(ym * (Xm @ w)))
+      w = w + 0.02 * ym[i] * Xm[i]
+      nw = np.linalg.norm(w)
+      if nw > 1: w = w / nw
+  margins = ym * (Xm @ w)
+  B = max(np.linalg.norm(w), 1e-9)
+  rad_lin = B * 1.0 / np.sqrt(n_m)
+  gams = np.linspace(0.02, max(margins.max(), 0.05), 80)
+  bnd = [... + 3 * np.sqrt(np.log(2 / 0.05) / (2 * n_m)) for gam in gams]
+  vc_pen = np.sqrt(8 / n_m * ((dim_m + 1) * np.log(2 * n_m / (dim_m + 1) + 1) + np.log(4 / 0.05)))
+  best = int(np.argmin(bnd))
+  print(f"smallest margin {margins.min():.4f}, largest {margins.max():.4f}, weight norm {B:.3f}")
+  print(f"best margin bound {min(bnd):.3f} at gamma = {gams[best]:.3f}; VC penalty for d = {dim_m + 1} is {vc_pen:.3f}")
+`}
+hint="The first two terms are np.mean(margins < gam) + 2 * rad_lin / gam."
+solution={String.raw`
+  gm = np.random.default_rng(6731)
+  n_m, dim_m = 1000, 200
+  w_star = gm.normal(size=dim_m); w_star /= np.linalg.norm(w_star)
+  Xm = gm.normal(size=(30000, dim_m)); Xm /= np.linalg.norm(Xm, axis=1, keepdims=True)
+  keep = np.abs(Xm @ w_star) > 0.12                     # keep only points well clear of the boundary
+  Xm = Xm[keep][:n_m]
+  ym = np.sign(Xm @ w_star)
+  w = np.zeros(dim_m)
+  for it in range(4000):                                   # simple margin-maximising ascent
+      i = int(np.argmin(ym * (Xm @ w)))
+      w = w + 0.02 * ym[i] * Xm[i]
+      nw = np.linalg.norm(w)
+      if nw > 1: w = w / nw
+  margins = ym * (Xm @ w)
+  B = max(np.linalg.norm(w), 1e-9)
+  rad_lin = B * 1.0 / np.sqrt(n_m)
+  gams = np.linspace(0.02, max(margins.max(), 0.05), 80)
+  bnd = [np.mean(margins < gam) + 2 * rad_lin / gam + 3 * np.sqrt(np.log(2 / 0.05) / (2 * n_m)) for gam in gams]
+  vc_pen = np.sqrt(8 / n_m * ((dim_m + 1) * np.log(2 * n_m / (dim_m + 1) + 1) + np.log(4 / 0.05)))
+  best = int(np.argmin(bnd))
+  print(f"smallest margin {margins.min():.4f}, largest {margins.max():.4f}, weight norm {B:.3f}")
+  print(f"best margin bound {min(bnd):.3f} at gamma = {gams[best]:.3f}; VC penalty for d = {dim_m + 1} is {vc_pen:.3f}")
+`} />
+
+The margin-maximising classifier separates all 1,000 points with margins from 0.11 to 0.28. The margin bound falls to 0.68 at $\gamma = 0.116$, just below the smallest margin, where no example counts as an error and the complexity term is as small as it can be while keeping that true. The VC penalty for a 201-dimensional linear class on the same data is 1.97, vacuous. The lesson is that the same classifier can be guaranteed or not depending on which notion of complexity is used, and that a quantity measured on the fitted model, its margin and its norm, carries information a count of parameters does not.
+
+<Bridge title="Complexity in brains and machines"
+  neuro="A network's capacity to separate patterns is limited not only by its number of units but by the magnitude of its weights and the margins it achieves, which has a biological reading: synaptic weights are bounded, and robust classification with a margin is what makes a readout tolerate noise. Theories of cerebellar and cortical readouts ask exactly this trade-off between capacity and robustness."
+  ai="Norm-based and margin-based bounds are the main route to non-vacuous statements about deep networks, through products of layer norms, path norms and compression arguments. They explain why weight decay and early stopping help even when the parameter count is enormous.">
+
+What limits generalisation is not how many parameters a model has but how much it can fit noise.
+
+</Bridge>
+
+<Quiz id="quiz" questions={[
+  { q: "Empirical Rademacher complexity measures...", options: ["How well a class fits random labels on this sample", "The number of hypotheses", "The training error", "The margin"], answer: 0, explain: "Step 1." },
+  { q: "Unlike VC dimension, Rademacher complexity...", options: ["Depends on the data at hand", "Is distribution-free", "Counts parameters", "Is always infinite"], answer: 0, explain: "Step 1." },
+  { q: "The Rademacher bound adds to the training error...", options: ["Twice the complexity plus a concentration term", "The VC dimension", "The margin", "Nothing"], answer: 0, explain: "The derivation." },
+  { q: "Symmetrisation relates the generalisation gap to...", options: ["The Rademacher complexity", "The VC dimension", "The margin", "The learning rate"], answer: 0, explain: "The derivation." },
+  { q: "For norm-bounded linear classes, the complexity is at most...", options: ["BR/√n, with no dimension", "d/n", "√d", "log d"], answer: 0, explain: "Step 3." },
+  { q: "A margin bound replaces training error by...", options: ["The fraction of examples with margin below γ", "The test error", "Zero", "The norm"], answer: 0, explain: "Step 4." },
+  { q: "In a margin bound, the complexity term is divided by...", options: ["γ", "n", "d", "The norm"], answer: 0, explain: "Step 4." },
+  { q: "Large-margin classifiers generalise well because...", options: ["A wide margin pays for a rich class", "They have few parameters", "They fit the data exactly", "They use kernels"], answer: 0, explain: "Step 4." },
+]} />
+
+<Flashcards cards={[
+  { front: "Empirical Rademacher complexity?", back: "$\\hat{\\mathfrak R}_S(\\mathcal F) = E_\\sigma[\\sup_f\\frac1n\\sum_i\\sigma_if(\\mathbf x_i)]$" },
+  { front: "Rademacher bound?", back: "$E[f] \\le \\hat E[f] + 2\\hat{\\mathfrak R}_S + 3\\sqrt{\\log(2/\\delta)/2n}$" },
+  { front: "Linear class complexity?", back: "$\\hat{\\mathfrak R}_S \\le BR/\\sqrt n$ for $\\lVert\\mathbf w\\rVert \\le B$, $\\lVert\\mathbf x\\rVert \\le R$: no dimension." },
+  { front: "Margin bound?", back: "$L \\le \\hat L_\\gamma + 2\\hat{\\mathfrak R}_S/\\gamma + 3\\sqrt{\\log(2/\\delta)/2n}$" },
+  { front: "Why do margins help?", back: "Confident separation lets a rich class be charged a smaller effective complexity." },
+]} />
+
+<Predict revisit question="Could anything be said about a thousand-dimensional classifier fitted to a hundred points?" />
+
+<Key title="Before you go">
+<ul>
+<li>Rademacher complexity is the expected best fit to random labels, measurable on your data.</li>
+<li>It gives a generalisation bound by concentration and symmetrisation.</li>
+<li>For norm-bounded linear classes it is BR/√n, independent of dimension.</li>
+<li>Margin bounds trade a smaller complexity term against counting low-margin examples as errors.</li>
+</ul>
+</Key>
+
+<Reading>
+<ul>
+<li>Today's paper: Bartlett and Mendelson (2002), <em>Rademacher and Gaussian complexities: risk bounds and structural results</em>, Journal of Machine Learning Research 3, 463 to 482.</li>
+<li>Bartlett, Boucheron and Lugosi (2002), <em>Model selection and error estimation</em>, Machine Learning 48, 85 to 113.</li>
+</ul>
+</Reading>
+
+<JournalPrompt prompt="Rademacher complexity can be estimated for any class you can fit. Describe how you would estimate it for a decoder you use, and what you would learn from the number." />

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WEEKS, dayTitle, isWritten, lessonId, partOf, weekSlug, DAYS_PER_WEEK } from "@/lib/curriculum";
 import { papersForWeek, PAPER_KIND_LABEL } from "@/data/papers";
+import { SHELF, bookLink, booksForWeek, readingsForWeek } from "@/data/readings";
 import { CompletedProvider, DoneMark } from "@/components/progress/completed";
 
 type Params = { week: string };
@@ -23,6 +24,8 @@ export default async function WeekPage({ params }: { params: Promise<Params> }) 
   const week = WEEKS[n - 1];
   const part = partOf(n);
   const papers = papersForWeek(n);
+  const books = booksForWeek(n);
+  const readings = readingsForWeek(n);
   return (
     <CompletedProvider>
       <div className="mx-auto max-w-3xl px-4 pt-6 sm:pt-8">
@@ -59,6 +62,27 @@ export default async function WeekPage({ params }: { params: Promise<Params> }) 
                       <span className="min-w-0 flex-1">{p.title} <span className="text-ink-3">({p.year})</span></span>
                     </Link></li>
                   ))}
+                </ul>
+              </section>
+            ) : null}
+            {books.length ? (
+              <section className="mt-8">
+                <h2 className="text-xl font-semibold">Books this week</h2>
+                <p className="mt-1 text-sm text-ink-3">About half an hour a day. Each lesson page names the sections for that day.</p>
+                <ul className="card mt-3 divide-y divide-line overflow-hidden">
+                  {books.map((id) => {
+                    const b = SHELF[id];
+                    if (!b) return null;
+                    const href = bookLink(b);
+                    const days = readings.filter((x) => x.reading.book === id).map((x) => x.day);
+                    return (
+                      <li key={id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 px-4 py-3">
+                        {href ? <a href={href} target="_blank" rel="noreferrer" className="font-medium">{b.title}</a> : <span className="font-medium">{b.title}</span>}
+                        <span className="text-sm text-ink-3">{b.authors.split(",")[0].split(" ").slice(-1)[0]}, {b.year}</span>
+                        <span className="ml-auto shrink-0 font-mono text-xs text-ink-3">{days.length === 1 ? `Day ${days[0]}` : `Days ${[...new Set(days)].join(", ")}`}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ) : null}

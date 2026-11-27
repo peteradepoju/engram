@@ -1,0 +1,266 @@
+export const meta = {
+  title: "Benign overfitting: which interpolating solution?",
+  intro: "If a model can fit the data exactly in many ways, the question is no longer whether it interpolates but which interpolating solution the learning procedure picks. Gradient descent from zero on a least-squares problem picks the minimum-norm one, a fact with a short proof and long consequences: it explains why overparameterised models can fit noise and still predict well, when the data's covariance has a long tail of small directions. Today you prove the implicit bias, measure when overfitting is benign and when it is not, and end the week by weighing what theory does and does not explain.",
+  goals: [
+    "Prove that gradient descent from zero converges to the minimum-norm interpolating solution",
+    "Show how a minimum-norm fit absorbs noise into unimportant directions",
+    "Measure benign against harmful overfitting as the spectrum of the data changes",
+    "State what current theory explains about deep learning and what it does not",
+  ],
+  plan: [
+    { label: "The implicit bias of gradient descent", minutes: 30 },
+    { label: "Where the noise goes", minutes: 25 },
+    { label: "Benign and harmful", minutes: 30 },
+    { label: "What is explained", minutes: 20 },
+    { label: "Quiz, flashcards, journal", minutes: 15 },
+  ],
+  paper: "bartlett-2020",
+};
+
+<Predict question="Two overparameterised regressions fit the same noisy data exactly. One has input covariance with eigenvalues decaying as 1/k², the other has a thousand equal eigenvalues. Will both generalise well, neither, or only one?" />
+
+<Step n={1} title="The implicit bias of gradient descent" minutes={30} />
+
+<Derivation title="Gradient descent finds the minimum-norm solution">
+<div>
+
+Consider least squares, $L(\mathbf w) = \frac12\lVert X\mathbf w - \mathbf y\rVert^2$, with $X$ of size $n \times P$ and $P > n$, so many $\mathbf w$ fit exactly. The gradient is $X^\top(X\mathbf w - \mathbf y)$, which always lies in the **row space** of $X$.
+
+</div>
+<div>
+
+Starting from $\mathbf w_0 = \mathbf 0$ and adding gradients, every iterate stays in the row space: $\mathbf w_t \in \text{row}(X)$ for all $t$. If gradient descent converges to an interpolating solution, that solution is in the row space.
+
+</div>
+<div>
+
+But there is exactly one interpolating solution in the row space. Any other is $\mathbf w + \mathbf v$ with $X\mathbf v = \mathbf 0$, so $\mathbf v$ is in the null space, orthogonal to the row space, and $\lVert\mathbf w + \mathbf v\rVert^2 = \lVert\mathbf w\rVert^2 + \lVert\mathbf v\rVert^2 > \lVert\mathbf w\rVert^2$. The row-space solution is the **minimum-norm** one.
+
+</div>
+<div>
+
+So the algorithm, not the model class, chooses. This is an **implicit bias**: with no penalty in the objective, gradient descent behaves as if it had an $\ell_2$ one. Other algorithms have other biases: coordinate descent and gradient descent on separable logistic loss drift towards maximum-margin solutions (Week 57), and adaptive methods towards different ones again.
+
+</div>
+</Derivation>
+
+<Figure caption="One data point, two weights: a whole line of exact fits. Gradient descent from the origin lands on the point of the line closest to it." credit="Interactive figure by Engram." >
+  <MinNorm />
+</Figure>
+
+<PyCell id="implicit" title="Gradient descent and minimum norm" tests={String.raw`
+import numpy as np
+def test_same():
+    "gradient descent from zero converges to the minimum-norm solution"
+    assert np.allclose(w_gd, w_min, atol=1e-6)
+def test_rowspace():
+    "the solution lies in the row space of X"
+    assert np.linalg.norm(w_gd - P_row @ w_gd) < 1e-8
+def test_offset():
+    "starting elsewhere converges to a different, larger solution"
+    assert np.linalg.norm(w_off) > np.linalg.norm(w_gd) + 1e-6
+`} prompt="Run gradient descent from zero and from a random start on an underdetermined least-squares problem, and compare both with the minimum-norm solution from lstsq. Also build the projection onto the row space."
+code={String.raw`
+import numpy as np
+g0 = np.random.default_rng(675)
+n, P = 20, 60
+X = g0.normal(size=(n, P)); y = g0.normal(size=n)
+
+def grad_descent(w0, steps=200000, lr=0.002):
+    w = w0.copy()
+    for t in range(steps):
+        w -= lr * ...                                   # gradient of 0.5 ||Xw - y||^2
+    return w
+
+w_gd = grad_descent(np.zeros(P))
+w_off = grad_descent(3.0 * g0.normal(size=P))
+w_min = np.linalg.lstsq(X, y, rcond=None)[0]
+U, S, Vt = np.linalg.svd(X, full_matrices=False)
+P_row = Vt.T @ Vt
+print(f"norms: gradient descent from zero {np.linalg.norm(w_gd):.4f}, from a random start {np.linalg.norm(w_off):.4f}, minimum norm {np.linalg.norm(w_min):.4f}")
+print(f"both interpolate: residuals {np.linalg.norm(X @ w_gd - y):.2e} and {np.linalg.norm(X @ w_off - y):.2e}")
+`}
+hint="w -= lr * (X.T @ (X @ w - y))."
+solution={String.raw`
+import numpy as np
+g0 = np.random.default_rng(675)
+n, P = 20, 60
+X = g0.normal(size=(n, P)); y = g0.normal(size=n)
+
+def grad_descent(w0, steps=200000, lr=0.002):
+    w = w0.copy()
+    for t in range(steps):
+        w -= lr * (X.T @ (X @ w - y))                   # gradient of 0.5 ||Xw - y||^2
+    return w
+
+w_gd = grad_descent(np.zeros(P))
+w_off = grad_descent(3.0 * g0.normal(size=P))
+w_min = np.linalg.lstsq(X, y, rcond=None)[0]
+U, S, Vt = np.linalg.svd(X, full_matrices=False)
+P_row = Vt.T @ Vt
+print(f"norms: gradient descent from zero {np.linalg.norm(w_gd):.4f}, from a random start {np.linalg.norm(w_off):.4f}, minimum norm {np.linalg.norm(w_min):.4f}")
+print(f"both interpolate: residuals {np.linalg.norm(X @ w_gd - y):.2e} and {np.linalg.norm(X @ w_off - y):.2e}")
+`} />
+
+IMP_TEXT
+
+<Step n={2} title="Where the noise goes" minutes={25} />
+
+A minimum-norm fit must reproduce the labels exactly, noise included. The question is where that noise ends up. If the input covariance has many small eigenvalues, the fit can absorb the noise into those directions, where it contributes little to predictions on new inputs, because new inputs have little variance there too. Bartlett, Long, Lugosi and Tsigler (2020), today's paper, made this precise: overfitting is **benign** when the covariance spectrum has a heavy enough tail, measured by effective ranks.
+
+<PyCell id="noise" title="Noise in the small directions" tests={String.raw`
+import numpy as np
+def test_split():
+    "most of the fitted weight sits in the small-eigenvalue directions"
+    assert tail_frac > 0.5
+def test_signal():
+    "the fit still recovers the signal direction"
+    assert sig_recovery > 0.8
+`} prompt="Build data whose covariance eigenvalues decay as 1/k squared, with signal only in the first few directions, fit the minimum-norm interpolant, and measure what fraction of the squared weight lies beyond the first 10 directions and how well the signal is recovered."
+code={String.raw`
+gn = np.random.default_rng(6751)
+n2, D = 60, 2000
+lam = 1.0 / (np.arange(1, D + 1) ** 2)
+beta = np.zeros(D); beta[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]        # signal in the top directions only
+Z = gn.normal(size=(n2, D)) * np.sqrt(lam)
+y2 = Z @ beta + 0.3 * gn.normal(size=n2)
+w_hat = np.linalg.lstsq(Z, y2, rcond=None)[0]
+tail_frac = ...                                                  # share of squared weight beyond index 10
+sig_recovery = 1 - np.sum((w_hat[:5] - beta[:5]) ** 2) / np.sum(beta[:5] ** 2)
+Zte = gn.normal(size=(5000, D)) * np.sqrt(lam)
+test_mse = np.mean((Zte @ beta - Zte @ w_hat) ** 2)
+print(f"training residual {np.linalg.norm(Z @ w_hat - y2):.2e} (interpolates)")
+print(f"share of squared weight beyond the first 10 directions: {tail_frac:.3f}")
+print(f"signal recovery {sig_recovery:.3f}; test error {test_mse:.4f} (noise variance 0.09)")
+`}
+hint="tail_frac = np.sum(w_hat[10:] ** 2) / np.sum(w_hat ** 2)."
+solution={String.raw`
+gn = np.random.default_rng(6751)
+n2, D = 60, 2000
+lam = 1.0 / (np.arange(1, D + 1) ** 2)
+beta = np.zeros(D); beta[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]        # signal in the top directions only
+Z = gn.normal(size=(n2, D)) * np.sqrt(lam)
+y2 = Z @ beta + 0.3 * gn.normal(size=n2)
+w_hat = np.linalg.lstsq(Z, y2, rcond=None)[0]
+tail_frac = np.sum(w_hat[10:] ** 2) / np.sum(w_hat ** 2)         # share of squared weight beyond index 10
+sig_recovery = 1 - np.sum((w_hat[:5] - beta[:5]) ** 2) / np.sum(beta[:5] ** 2)
+Zte = gn.normal(size=(5000, D)) * np.sqrt(lam)
+test_mse = np.mean((Zte @ beta - Zte @ w_hat) ** 2)
+print(f"training residual {np.linalg.norm(Z @ w_hat - y2):.2e} (interpolates)")
+print(f"share of squared weight beyond the first 10 directions: {tail_frac:.3f}")
+print(f"signal recovery {sig_recovery:.3f}; test error {test_mse:.4f} (noise variance 0.09)")
+`} />
+
+NOISE_TEXT
+
+<Step n={3} title="Benign and harmful" minutes={30} />
+
+<PyCell id="benign" title="When is overfitting benign?" tests={String.raw`
+import numpy as np
+def test_decay():
+    "fast-decaying spectra give benign overfitting, flat spectra do not"
+    assert res["decay 1/k^2"] < 0.2 and res["flat"] > 1.0
+def test_order():
+    "slower decay is worse than faster decay"
+    assert res["decay 1/k"] > res["decay 1/k^2"]
+`} prompt="Compare three covariance spectra, 1/k squared, 1/k and flat, each with the same signal, and record the test error of the minimum-norm interpolant. Also compute the effective rank r = (sum of eigenvalues) / (largest eigenvalue) for each."
+code={String.raw`
+def experiment(lam_vec, n_=60, seed=0):
+    g = np.random.default_rng(seed)
+    D_ = len(lam_vec)
+    b = np.zeros(D_); b[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]
+    Ztr = g.normal(size=(n_, D_)) * np.sqrt(lam_vec)
+    yt = Ztr @ b + 0.3 * g.normal(size=n_)
+    w = np.linalg.lstsq(Ztr, yt, rcond=None)[0]
+    Zt = g.normal(size=(4000, D_)) * np.sqrt(lam_vec)
+    return np.mean((Zt @ b - Zt @ w) ** 2)
+
+D3 = 2000
+spectra = {
+    "decay 1/k^2": 1.0 / np.arange(1, D3 + 1) ** 2,
+    "decay 1/k": 1.0 / np.arange(1, D3 + 1),
+    "flat": np.ones(D3) / D3,
+}
+res, eff = {}, {}
+for name, lv in spectra.items():
+    res[name] = experiment(lv)
+    eff[name] = ...                                      # effective rank: sum of eigenvalues over the largest
+    print(f"{name:12s} effective rank {eff[name]:8.1f}, test error {res[name]:.4f}")
+`}
+hint="eff[name] = lv.sum() / lv.max()."
+solution={String.raw`
+def experiment(lam_vec, n_=60, seed=0):
+    g = np.random.default_rng(seed)
+    D_ = len(lam_vec)
+    b = np.zeros(D_); b[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]
+    Ztr = g.normal(size=(n_, D_)) * np.sqrt(lam_vec)
+    yt = Ztr @ b + 0.3 * g.normal(size=n_)
+    w = np.linalg.lstsq(Ztr, yt, rcond=None)[0]
+    Zt = g.normal(size=(4000, D_)) * np.sqrt(lam_vec)
+    return np.mean((Zt @ b - Zt @ w) ** 2)
+
+D3 = 2000
+spectra = {
+    "decay 1/k^2": 1.0 / np.arange(1, D3 + 1) ** 2,
+    "decay 1/k": 1.0 / np.arange(1, D3 + 1),
+    "flat": np.ones(D3) / D3,
+}
+res, eff = {}, {}
+for name, lv in spectra.items():
+    res[name] = experiment(lv)
+    eff[name] = lv.sum() / lv.max()                      # effective rank: sum of eigenvalues over the largest
+    print(f"{name:12s} effective rank {eff[name]:8.1f}, test error {res[name]:.4f}")
+`} />
+
+BEN_TEXT
+
+<Step n={4} title="What is explained" minutes={20} />
+
+After five days, an honest summary. **Explained:** why learning is possible at all from finite samples (PAC), why the right notion of capacity is behaviours rather than parameters (VC), why norms and margins matter more than dimension (Rademacher), why error can fall past the interpolation threshold (double descent), and why interpolation need not be fatal when the data have a long spectral tail (benign overfitting). **Not explained:** why the particular functions learned by deep networks on real data generalise so well, since norm-based bounds for realistic networks are still far from tight; why architectures matter as much as they do; why feature learning, which linear theories exclude by construction, is so powerful. The honest position is that theory now has good accounts of several phenomena that once seemed paradoxical, and no complete account of deep learning.
+
+<Bridge title="Implicit bias in brains and machines"
+  neuro="If many synaptic configurations solve a task, what a brain learns is set by its plasticity rules, noise and constraints rather than by the task alone, which is the biological version of implicit bias. It predicts that two animals trained identically could reach different solutions that behave the same on the training task and differ outside it, a prediction that generalisation tests across tasks can check."
+  ai="Implicit bias is now a main line of deep learning theory: gradient descent on separable data converges in direction to the maximum-margin solution, different optimisers reach different minima, and architectures bias the space of easily learned functions. It also explains why 'just add a regulariser' is less necessary than classical theory suggests.">
+
+When many solutions fit, the algorithm's preference is the model.
+
+</Bridge>
+
+<Quiz id="quiz" questions={[
+  { q: "Gradient descent from zero on least squares converges to...", options: ["The minimum-norm interpolating solution", "A random interpolant", "The ridge solution with large penalty", "The maximum-norm solution"], answer: 0, explain: "The derivation." },
+  { q: "The proof rests on the fact that gradients lie in...", options: ["The row space of X", "The null space", "The whole space", "The data"], answer: 0, explain: "The derivation." },
+  { q: "Implicit bias means...", options: ["The algorithm prefers some solutions without any explicit penalty", "The data are biased", "The model is misspecified", "The loss is regularised"], answer: 0, explain: "The derivation." },
+  { q: "A minimum-norm interpolant absorbs label noise into...", options: ["Directions with small eigenvalues", "The signal directions", "The bias term", "Nothing; it cannot"], answer: 0, explain: "Step 2." },
+  { q: "Overfitting is benign when the covariance spectrum...", options: ["Has a long tail of small eigenvalues", "Is flat", "Is zero", "Has one large eigenvalue only"], answer: 0, explain: "Step 3." },
+  { q: "With a flat spectrum, interpolation is...", options: ["Harmful: noise has nowhere harmless to go", "Benign", "Impossible", "Unchanged"], answer: 0, explain: "Step 3." },
+  { q: "Effective rank is...", options: ["The sum of eigenvalues over the largest", "The number of nonzero eigenvalues", "The rank of X", "The number of samples"], answer: 0, explain: "Step 3." },
+  { q: "Which does current theory NOT explain well?", options: ["Why deep networks' learned features generalise so well on real data", "Why PAC learning is possible", "Why margins help", "Why ridge removes the double-descent peak"], answer: 0, explain: "Step 4." },
+]} />
+
+<Flashcards cards={[
+  { front: "Implicit bias of gradient descent?", back: "From zero on least squares, it converges to the minimum-norm interpolating solution." },
+  { front: "Why?", back: "Gradients lie in the row space, so iterates do; the unique interpolant in the row space is the minimum-norm one." },
+  { front: "Benign overfitting?", back: "Interpolating noisy data without harm, when the covariance has a long tail of small eigenvalues to absorb the noise." },
+  { front: "Effective rank?", back: "$r = \\sum_k\\lambda_k/\\lambda_1$; large effective rank with decaying eigenvalues favours benign overfitting." },
+  { front: "What theory still lacks?", back: "Tight bounds for realistic deep networks, and an account of feature learning and architecture." },
+]} />
+
+<Predict revisit question="Did both spectra give benign overfitting?" />
+
+<Key title="Before you go">
+<ul>
+<li>Gradient descent from zero implicitly chooses the minimum-norm interpolant.</li>
+<li>That solution hides label noise in low-variance directions, where it does little harm.</li>
+<li>Overfitting is benign when the spectrum decays; with a flat spectrum it is harmful.</li>
+<li>Theory now explains several once-paradoxical phenomena, but not deep learning as a whole.</li>
+</ul>
+</Key>
+
+<Reading>
+<ul>
+<li>Today's paper: Bartlett, Long, Lugosi and Tsigler (2020), <em>Benign overfitting in linear regression</em>, PNAS 117(48), 30063 to 30070.</li>
+<li>Soudry, Hoffer, Nacson, Gunasekar and Srebro (2018), <em>The implicit bias of gradient descent on separable data</em>, Journal of Machine Learning Research 19, 1 to 57.</li>
+</ul>
+</Reading>
+
+<JournalPrompt prompt="Pick a model you use and ask what its implicit bias is: among the many fits that would match your data, which does your procedure prefer, and is that preference appropriate for your question?" />

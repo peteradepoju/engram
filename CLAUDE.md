@@ -10,7 +10,8 @@ Write the course week by week, to the standard of Weeks 1 and 2, staying at leas
 2. Write `content/wNNN/d1.mdx` to `d6.mdx` (Day 6 is a Forge in Weeks 1 to 104, a Research Day after).
 3. Add five papers for the week to `src/data/papers.ts` (one marked `deepRead`), each matched to a day. Only cite papers you are certain exist; link DOIs or official pages.
 4. Add new figures to `src/components/figures/` and export them from `index.ts`.
-5. Run `python3 scripts/validate.py wNNNd1 ...`, `python3 scripts/gen-notebooks.py`, `npx next build`, then commit and push.
+5. Add a textbook reading for each of the six days to `src/data/readings/partN.ts` (one or two entries a day: book id, chapter and section locator, one line on why, page range only where the edition's pagination is certain). New books go in `src/data/readings/shelf.ts`.
+6. Run `python3 scripts/validate.py wNNNd1 ...`, `python3 scripts/check-readings.py`, `python3 scripts/gen-notebooks.py`, `npx next build`, then commit and push.
 
 ## Lesson format
 

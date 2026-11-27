@@ -1,0 +1,272 @@
+export const meta = {
+  title: "PAC learning: what a guarantee looks like",
+  intro: "Weeks 54 to 59 measured generalisation empirically: hold data back and see. Learning theory asks a different question. Before seeing any data, what can be guaranteed? Valiant's answer in 1984 was the PAC framework: probably approximately correct. A learner need not be exactly right, only within epsilon, and need not succeed always, only with probability 1 minus delta. Today you derive the first PAC bound, confirm it by simulation, and watch it fail for an infinite hypothesis class, which is the gap the next days fill.",
+  goals: [
+    "State the PAC framework and what its two parameters mean",
+    "Prove the finite-hypothesis bound by the union bound",
+    "Check the bound by simulation and see how loose it is",
+    "Show that counting hypotheses is useless for continuous classes",
+  ],
+  plan: [
+    { label: "Learning as a guarantee", minutes: 20 },
+    { label: "The finite-class bound", minutes: 30 },
+    { label: "How loose is it?", minutes: 25 },
+    { label: "When counting fails", minutes: 25 },
+    { label: "Quiz, flashcards, journal", minutes: 15 },
+  ],
+  paper: "valiant-1984",
+};
+
+<Predict question="A learner picks any hypothesis from a set of a thousand that classifies all its training data correctly. Roughly how many samples does it need for the chosen hypothesis to be within 5% of perfect, with 95% confidence: about 20, about 200, or about 20,000?" />
+
+<Step n={1} title="Learning as a guarantee" minutes={20} />
+
+In the **PAC** framework, examples $(\mathbf x, y)$ are drawn independently from an unknown distribution $D$; a learner sees $n$ of them and outputs a hypothesis $h$ from a class $\mathcal H$. Its **true error** is $L(h) = P_D(h(\mathbf x) \ne y)$ and its **training error** $\hat L(h)$ is the fraction it gets wrong on the sample. The class is **PAC learnable** if for every $\epsilon, \delta > 0$ there is a sample size $n(\epsilon, \delta)$, polynomial in $1/\epsilon$ and $1/\delta$, such that with probability at least $1 - \delta$ the learner returns a hypothesis with $L(h) \le \epsilon$ (plus the best achievable error, in the agnostic version). Valiant (1984), today's paper, introduced this definition and with it the idea that learning can be studied as a computational problem with provable guarantees.
+
+Two features matter. The guarantee is **distribution-free**: it holds for every $D$, which is what makes it a theorem rather than an assumption. And it is **worst-case over the class**: it must hold whichever hypothesis the learner happens to return.
+
+<Video id="SEYAnnLazMU" title="Learning from data, lecture 5: training versus testing" by="Yaser Abu-Mostafa, Caltech" note="Yaser Abu-Mostafa on why training error and test error differ, how a union bound over hypotheses gives a first guarantee, and why that bound is useless for infinite classes, which is the motivation for the next lecture." />
+
+<Step n={2} title="The finite-class bound" minutes={30} />
+
+<Derivation title="Consistent learning from a finite class">
+<div>
+
+Suppose some hypothesis in $\mathcal H$ is perfect (the **realisable** case), and the learner returns any $h$ with $\hat L(h) = 0$. We want: with probability $1 - \delta$, every such $h$ has $L(h) \le \epsilon$.
+
+</div>
+<div>
+
+Fix a **bad** hypothesis, one with $L(h) > \epsilon$. The chance it gets a single example right is less than $1 - \epsilon$, so the chance it survives $n$ independent examples is less than $(1 - \epsilon)^n \le e^{-\epsilon n}$.
+
+</div>
+<div>
+
+By the **union bound**, the chance that *any* of the at most $|\mathcal H|$ bad hypotheses survives is at most $|\mathcal H|e^{-\epsilon n}$. Setting this to $\delta$ and solving,
+
+$$
+n \ge \frac{1}{\epsilon}\left(\log|\mathcal H| + \log\frac1\delta\right).
+$$
+
+</div>
+<div>
+
+So the sample size grows **logarithmically** in the number of hypotheses and **inversely** in $\epsilon$. Doubling the class costs a constant; halving the error doubles the data. In the agnostic case, where no hypothesis is perfect, Hoeffding's inequality and the same union bound give $L(h) \le \hat L(h) + \sqrt{(\log|\mathcal H| + \log(2/\delta))/2n}$, with $1/\epsilon^2$ in place of $1/\epsilon$.
+
+</div>
+</Derivation>
+
+<Figure caption="The PAC sample size for a finite class. Change the target error and the size of the class, and compare the bound with a simulation of how often a bad hypothesis survives." credit="Interactive figure by Engram, after Valiant (1984)." >
+  <PacBound />
+</Figure>
+
+<PyCell id="bound" title="The bound and the truth" tests={String.raw`
+  import numpy as np
+  def test_formula():
+      "pac_n matches the formula"
+      assert pac_n(0.1, 0.05, 1000) == int(np.ceil((np.log(1000) + np.log(20)) / 0.1))
+  def test_safe():
+      "at the bound's sample size, the simulated failure rate is below delta"
+      assert fail_at_bound < 0.05
+  def test_loose():
+      "with a tenth of that sample, failures are far more common"
+      assert fail_at_tenth > 2 * fail_at_bound
+`} prompt="Write pac_n(eps, delta, H), the sample size the bound requires. Then simulate: with H hypotheses of which one is perfect and the rest have true error eps, estimate how often some bad hypothesis is still consistent after n samples, at n from the bound and at a tenth of it."
+code={String.raw`
+  import numpy as np
+
+  def pac_n(eps, delta, H):
+      return int(np.ceil(...))
+
+  def failure_rate(n, eps, H, reps=20000, seed=0):
+      g = np.random.default_rng(seed)
+      survivors = g.binomial(H - 1, (1 - eps) ** n, size=reps)     # bad hypotheses still consistent
+      return np.mean(survivors > 0)
+
+  eps, delta, H = 0.1, 0.05, 1000
+  n_bound = pac_n(eps, delta, H)
+  fail_at_bound = failure_rate(n_bound, eps, H)
+  fail_at_tenth = failure_rate(max(1, n_bound // 10), eps, H)
+  print(f"the bound asks for {n_bound} samples; failure rate there {fail_at_bound:.4f} (allowed {delta})")
+  print(f"with {n_bound // 10} samples, failure rate {fail_at_tenth:.4f}")
+`}
+hint="return int(np.ceil((np.log(H) + np.log(1 / delta)) / eps))."
+solution={String.raw`
+  import numpy as np
+
+  def pac_n(eps, delta, H):
+      return int(np.ceil((np.log(H) + np.log(1 / delta)) / eps))
+
+  def failure_rate(n, eps, H, reps=20000, seed=0):
+      g = np.random.default_rng(seed)
+      survivors = g.binomial(H - 1, (1 - eps) ** n, size=reps)     # bad hypotheses still consistent
+      return np.mean(survivors > 0)
+
+  eps, delta, H = 0.1, 0.05, 1000
+  n_bound = pac_n(eps, delta, H)
+  fail_at_bound = failure_rate(n_bound, eps, H)
+  fail_at_tenth = failure_rate(max(1, n_bound // 10), eps, H)
+  print(f"the bound asks for {n_bound} samples; failure rate there {fail_at_bound:.4f} (allowed {delta})")
+  print(f"with {n_bound // 10} samples, failure rate {fail_at_tenth:.4f}")
+`} />
+
+For a thousand hypotheses, 10% error and 95% confidence, the bound asks for 100 samples, and at that size a bad hypothesis survives in 2.6% of simulated runs, comfortably inside the 5% allowed. With a tenth of the data the guarantee is gone: some bad hypothesis survives every time. The scaling is the lesson. A class ten times larger would need only about 23 more samples, because $\log|\mathcal H|$ grows slowly, while halving the target error to 5% would need 200.
+
+<Step n={3} title="How loose is it?" minutes={25} />
+
+A guarantee is worth having even when it is loose, but it is worth knowing how loose. The union bound assumes the worst: that every bad hypothesis is a separate chance of failure, when in fact they overlap heavily.
+
+<PyCell id="loose" title="Bound against practice" tests={String.raw`
+  import numpy as np
+  def test_actual():
+      "the actual error of a consistent learner is far below the bound's guarantee"
+      assert actual_err.mean() < 0.3 * eps_guar
+  def test_decreasing():
+      "the actual error falls as the sample grows"
+      assert errs[-1] < errs[0]
+`} prompt="Learn thresholds on the line from a finite grid of 1,000 candidates, with a perfect threshold among them. Complete the line that records a hypothesis's true error. For sample sizes 20, 50, 100 and 200, measure the true error of the consistent hypothesis in the middle of the consistent range, and compare with the error the bound guarantees at that sample size."
+code={String.raw`
+  g = np.random.default_rng(671)
+  grid = np.linspace(0, 1, 1000)                       # candidate thresholds
+  true_thr = 0.4
+  def run(n, reps=300):
+      out = []
+      for rep in range(reps):
+          x = g.random(n); y = (x > true_thr).astype(int)
+          ok = [(t, np.all((x > t).astype(int) == y)) for t in grid]
+          consistent = [t for t, good in ok if good]
+          t_hat = consistent[len(consistent) // 2] if consistent else 0.5
+          out.append(...)                        # true error of a threshold rule is |t - t*|
+      return np.array(out)
+
+  ns = [20, 50, 100, 200]
+  errs = [run(n).mean() for n in ns]
+  eps_guar = (np.log(1000) + np.log(20)) / 200          # what the bound guarantees at n = 200
+  actual_err = run(200)
+  for n, e in zip(ns, errs):
+      print(f"n = {n:3d}: mean true error {e:.4f}; the bound guarantees only {(np.log(1000) + np.log(20)) / n:.3f}")
+  print(f"at n = 200 the bound guarantees {eps_guar:.3f}, the actual mean error is {actual_err.mean():.4f}")
+`}
+hint="out.append(abs(t_hat - true_thr)): for a threshold rule, the probability of disagreeing with the truth on a uniform input is the distance between the thresholds."
+solution={String.raw`
+  g = np.random.default_rng(671)
+  grid = np.linspace(0, 1, 1000)                       # candidate thresholds
+  true_thr = 0.4
+  def run(n, reps=300):
+      out = []
+      for rep in range(reps):
+          x = g.random(n); y = (x > true_thr).astype(int)
+          ok = [(t, np.all((x > t).astype(int) == y)) for t in grid]
+          consistent = [t for t, good in ok if good]
+          t_hat = consistent[len(consistent) // 2] if consistent else 0.5
+          out.append(abs(t_hat - true_thr))            # true error of a threshold rule is |t - t*|
+      return np.array(out)
+
+  ns = [20, 50, 100, 200]
+  errs = [run(n).mean() for n in ns]
+  eps_guar = (np.log(1000) + np.log(20)) / 200          # what the bound guarantees at n = 200
+  actual_err = run(200)
+  for n, e in zip(ns, errs):
+      print(f"n = {n:3d}: mean true error {e:.4f}; the bound guarantees only {(np.log(1000) + np.log(20)) / n:.3f}")
+  print(f"at n = 200 the bound guarantees {eps_guar:.3f}, the actual mean error is {actual_err.mean():.4f}")
+`} />
+
+At 200 samples the bound guarantees an error below 0.050; the actual mean error is 0.0029, seventeen times smaller. The gap has two sources. The union bound treats the thousand thresholds as a thousand independent chances of failure when most of them agree with each other, and the bound covers the worst consistent hypothesis while the learner here takes one in the middle of the consistent range. Both are inherent to a distribution-free worst-case guarantee, which is why PAC bounds are used to establish that learning is possible and how the data requirement scales, not to predict the error of a particular fit.
+
+<Step n={4} title="When counting fails" minutes={25} />
+
+Most hypothesis classes are infinite: every threshold in $[0, 1]$, every line in the plane, every setting of a network's weights. Then $\log|\mathcal H| = \infty$ and the bound says nothing, yet such classes are plainly learnable. The resolution, tomorrow's subject, is that what matters is not how many hypotheses there are but how many **different labelings of a finite sample** they can produce.
+
+<PyCell id="infinite" title="Infinitely many hypotheses, finitely many behaviours" tests={String.raw`
+  import numpy as np
+  def test_count():
+      "thresholds on n points produce exactly n + 1 distinct labelings"
+      assert labelings(10) == 11 and labelings(50) == 51
+  def test_intervals():
+      "intervals produce about n squared over 2 labelings, far fewer than 2^n"
+      assert labelings_interval(10) == 10 * 11 // 2 + 1
+`} prompt="Count the distinct labelings that threshold rules and interval rules can produce on n points, by enumerating all rules that differ on the sample."
+code={String.raw`
+  def labelings(n, seed=0):
+      xs = np.sort(np.random.default_rng(seed).random(n))
+      cuts = np.r_[xs[0] - 0.1, (xs[:-1] + xs[1:]) / 2, xs[-1] + 0.1]
+      seen = {tuple((xs > c).astype(int)) for c in cuts}
+      return ...
+
+  def labelings_interval(n, seed=0):
+      xs = np.sort(np.random.default_rng(seed).random(n))
+      cuts = np.r_[xs[0] - 0.1, (xs[:-1] + xs[1:]) / 2, xs[-1] + 0.1]
+      seen = {tuple(((xs > a) & (xs < b)).astype(int)) for a in cuts for b in cuts if b > a}
+      seen.add(tuple(np.zeros(n, int)))
+      return len(seen)
+
+  for n in (5, 10, 20, 50):
+      print(f"n = {n:2d}: thresholds give {labelings(n):3d} labelings, intervals {labelings_interval(n):4d}, all labelings would be {2 ** n}")
+`}
+hint="return len(seen)."
+solution={String.raw`
+  def labelings(n, seed=0):
+      xs = np.sort(np.random.default_rng(seed).random(n))
+      cuts = np.r_[xs[0] - 0.1, (xs[:-1] + xs[1:]) / 2, xs[-1] + 0.1]
+      seen = {tuple((xs > c).astype(int)) for c in cuts}
+      return len(seen)
+
+  def labelings_interval(n, seed=0):
+      xs = np.sort(np.random.default_rng(seed).random(n))
+      cuts = np.r_[xs[0] - 0.1, (xs[:-1] + xs[1:]) / 2, xs[-1] + 0.1]
+      seen = {tuple(((xs > a) & (xs < b)).astype(int)) for a in cuts for b in cuts if b > a}
+      seen.add(tuple(np.zeros(n, int)))
+      return len(seen)
+
+  for n in (5, 10, 20, 50):
+      print(f"n = {n:2d}: thresholds give {labelings(n):3d} labelings, intervals {labelings_interval(n):4d}, all labelings would be {2 ** n}")
+`} />
+
+Thresholds on $n$ points produce exactly $n + 1$ labelings, however many thresholds there are in the continuum, because thresholds between the same pair of points behave identically on the sample. Intervals produce about $n^2/2$. Both are polynomial in $n$, while the number of possible labelings is $2^n$: with 50 points, 51 or 1,276 against $10^{15}$. That polynomial growth is what makes these classes learnable, and the exponent of the polynomial is the VC dimension of tomorrow.
+
+<Bridge title="Guarantees in brains and machines"
+  neuro="PAC-style questions appear in neuroscience as sample complexity: how many examples does an animal need to learn a discrimination, and how does that depend on the complexity of the rule? Perceptual learning experiments measure such curves, and theories of concept learning in cognitive science borrow the framework directly, asking what a learner could infer from a handful of examples."
+  ai="PAC learning founded computational learning theory and shaped how the field states results. Its distribution-free, worst-case guarantees are also why its bounds are loose for real problems: real data are not worst case, and modern deep networks have classes so rich that these bounds are vacuous, which is the problem Days 4 and 5 confront.">
+
+A learning guarantee says: with this much data, you will probably be approximately right.
+
+</Bridge>
+
+<Quiz id="quiz" questions={[
+  { q: "In PAC learning, ε and δ are...", options: ["The allowed error and the allowed failure probability", "Learning rates", "The sample size and the class size", "Two kinds of error"], answer: 0, explain: "Step 1." },
+  { q: "PAC guarantees are distribution-free, meaning...", options: ["They hold for every data distribution", "They assume Gaussian data", "They need the distribution to be known", "They hold on average"], answer: 0, explain: "Step 1." },
+  { q: "The finite-class bound needs how many samples?", options: ["(log|H| + log(1/δ))/ε", "|H|/ε", "ε log|H|", "1/δ"], answer: 0, explain: "The derivation." },
+  { q: "The union bound is used to...", options: ["Bound the chance that any bad hypothesis survives", "Average over hypotheses", "Pick the best hypothesis", "Estimate the error"], answer: 0, explain: "The derivation." },
+  { q: "Doubling the number of hypotheses changes the required sample size by...", options: ["A constant, through log|H|", "A factor of two", "Nothing", "A factor of four"], answer: 0, explain: "The derivation." },
+  { q: "In the agnostic case, the sample size scales as...", options: ["1/ε²", "1/ε", "ε", "log(1/ε)"], answer: 0, explain: "The derivation." },
+  { q: "The PAC bound is usually...", options: ["Much looser than the actual error", "Tight", "Too optimistic", "Exact"], answer: 0, explain: "Step 3." },
+  { q: "For infinite classes, counting hypotheses...", options: ["Fails, so we count labelings of a sample instead", "Works as usual", "Gives a tighter bound", "Is forbidden"], answer: 0, explain: "Step 4." },
+]} />
+
+<Flashcards cards={[
+  { front: "PAC learnable?", back: "For every ε, δ there is a polynomial sample size after which, with probability 1 − δ, the learner's error is at most ε." },
+  { front: "Finite-class realisable bound?", back: "$n \\ge (\\log|\\mathcal H| + \\log(1/\\delta))/\\epsilon$" },
+  { front: "Agnostic finite-class bound?", back: "$L(h) \\le \\hat L(h) + \\sqrt{(\\log|\\mathcal H| + \\log(2/\\delta))/2n}$" },
+  { front: "Why log|H|?", back: "The union bound over hypotheses turns a product of failure probabilities into a sum." },
+  { front: "Why counting fails?", back: "Infinite classes have $\\log|\\mathcal H| = \\infty$; what matters is the number of labelings of a finite sample." },
+]} />
+
+<Predict revisit question="How many samples did the bound require for a thousand hypotheses?" />
+
+<Key title="Before you go">
+<ul>
+<li>PAC asks for a guarantee: error at most ε with probability at least 1 − δ, for any distribution.</li>
+<li>For a finite class, (log|H| + log(1/δ))/ε samples suffice in the realisable case.</li>
+<li>The bound is correct but loose, because the union bound assumes no overlap between hypotheses.</li>
+<li>Infinite classes need a different measure of richness: the labelings they can produce.</li>
+</ul>
+</Key>
+
+<Reading>
+<ul>
+<li>Today's paper: Valiant (1984), <em>A theory of the learnable</em>, Communications of the ACM 27(11), 1134 to 1142.</li>
+<li>Shalev-Shwartz and Ben-David (2014), <em>Understanding Machine Learning</em>, chapters 2 to 4, free online.</li>
+</ul>
+</Reading>
+
+<JournalPrompt prompt="An animal learns a visual discrimination in about 200 trials. What would you need to assume about its hypothesis class to turn that into a statement about complexity, and how could an experiment test the assumption?" />

@@ -1,44 +1,7 @@
 // The NeuroAI Hub: books, videos, tools, datasets, institutes, events, communities and a glossary.
 // Links point to official pages. Dates and people change: always check the official site.
 
-export type Book = { title: string; authors: string; year: string; topic: string; weeks: string; free?: string; publisher?: string; how: string };
-
-export const BOOKS: Book[] = [
-  { title: "Mathematics for Machine Learning", authors: "Marc Peter Deisenroth, A. Aldo Faisal, Cheng Soon Ong", year: "2020", topic: "Maths", weeks: "Weeks 4 to 24",
-    free: "https://mml-book.github.io/", how: "Read the chapter that matches each maths week after the lesson, as a second explanation. Chapters 2 to 7 cover all of Part 1's linear algebra, calculus, probability and optimisation." },
-  { title: "Theoretical Neuroscience", authors: "Peter Dayan, L. F. Abbott", year: "2001", topic: "Neuroscience", weeks: "Weeks 29 to 131",
-    publisher: "https://mitpress.mit.edu/", how: "The classic graduate text. Chapters 1 to 4 (coding) go with Weeks 34 to 36; Chapters 5 and 6 (neuron models) with Weeks 29 to 32; Chapters 7 to 10 (networks, plasticity) with Part 5." },
-  { title: "Neuronal Dynamics", authors: "Wulfram Gerstner, Werner M. Kistler, Richard Naud, Liam Paninski", year: "2014", topic: "Neuroscience", weeks: "Weeks 29 to 33, 106 to 110",
-    free: "https://neuronaldynamics.epfl.ch/", how: "Free online with Python exercises. Best for neuron models, spiking networks and plasticity. Use it alongside Part 2 and Part 5." },
-  { title: "Understanding Deep Learning", authors: "Simon J. D. Prince", year: "2023", topic: "Deep learning", weeks: "Weeks 80 to 105",
-    free: "https://udlbook.github.io/udlbook/", how: "The clearest modern deep learning text, with excellent figures and notebooks. Read the matching chapter after each Part 4 lesson." },
-  { title: "Deep Learning", authors: "Ian Goodfellow, Yoshua Bengio, Aaron Courville", year: "2016", topic: "Deep learning", weeks: "Weeks 80 to 97",
-    free: "https://www.deeplearningbook.org/", how: "Foundational and mathematical. Part I is a good maths review; Part II covers the core architectures. Some material predates Transformers." },
-  { title: "Dive into Deep Learning", authors: "Aston Zhang, Zachary C. Lipton, Mu Li, Alexander J. Smola", year: "2023", topic: "Deep learning", weeks: "Weeks 80 to 101",
-    free: "https://d2l.ai/", how: "Code-first, with every model implemented in PyTorch, JAX and others. Use it when you want to see an idea in working code." },
-  { title: "Pattern Recognition and Machine Learning", authors: "Christopher M. Bishop", year: "2006", topic: "Machine learning", weeks: "Weeks 54 to 68",
-    free: "https://www.microsoft.com/en-us/research/publication/pattern-recognition-machine-learning/", how: "The Bayesian view of machine learning. Chapters 1 to 4 go with Weeks 54 to 57; 9 to 13 with Weeks 60 to 65. Demanding but rewarding." },
-  { title: "Probabilistic Machine Learning (Books 1 and 2)", authors: "Kevin P. Murphy", year: "2022 to 2023", topic: "Machine learning", weeks: "Weeks 54 to 72",
-    free: "https://probml.github.io/pml-book/", how: "Encyclopaedic and current. Use it as a reference when a lesson leaves you wanting more depth." },
-  { title: "Information Theory, Inference, and Learning Algorithms", authors: "David J. C. MacKay", year: "2003", topic: "Maths", weeks: "Weeks 19 to 20, 63",
-    free: "https://www.inference.org.uk/mackay/itila/", how: "Beautifully written. Read the information theory chapters with Week 20 and the inference chapters with Week 63." },
-  { title: "The Elements of Statistical Learning", authors: "Trevor Hastie, Robert Tibshirani, Jerome Friedman", year: "2009", topic: "Machine learning", weeks: "Weeks 54 to 59",
-    free: "https://hastie.su.domains/ElemStatLearn/", how: "The statistician's view: regularisation, model selection, trees and boosting." },
-  { title: "Reinforcement Learning: An Introduction", authors: "Richard S. Sutton, Andrew G. Barto", year: "2018", topic: "Reinforcement learning", weeks: "Weeks 69 to 71, 95, 115",
-    free: "http://incompleteideas.net/book/the-book-2nd.html", how: "The standard text, with a chapter on neuroscience. Read Chapters 1 to 6 with Weeks 69 to 70." },
-  { title: "Hands-On Machine Learning with Scikit-Learn, Keras and TensorFlow", authors: "Aurélien Géron", year: "2022", topic: "Practice", weeks: "Weeks 54 to 74",
-    publisher: "https://github.com/ageron/handson-ml3", how: "Practical engineering of ML pipelines. The notebooks are free on GitHub; use them for Week 74's engineering skills." },
-  { title: "Deep Learning with Python", authors: "François Chollet", year: "2021", topic: "Practice", weeks: "Weeks 80 to 91",
-    publisher: "https://github.com/fchollet/deep-learning-with-python-notebooks", how: "Intuitive, practical introduction by the creator of Keras. Good for a gentle second view of Part 4." },
-  { title: "Nonlinear Dynamics and Chaos", authors: "Steven H. Strogatz", year: "2015", topic: "Maths", weeks: "Weeks 21 to 24, 106 to 108", publisher: "https://www.routledge.com/",
-    how: "The best introduction to dynamical systems. Read Chapters 2, 5 to 8 alongside Weeks 21 to 23." },
-  { title: "Dynamical Systems in Neuroscience", authors: "Eugene M. Izhikevich", year: "2007", topic: "Neuroscience", weeks: "Weeks 30 to 31, 106", publisher: "https://mitpress.mit.edu/",
-    how: "Neuron models through the lens of bifurcation theory. Read after Week 23." },
-  { title: "Probabilistic Artificial Intelligence", authors: "Andreas Krause, Jonas Hübotter", year: "2023", topic: "Machine learning", weeks: "Weeks 64, 68, 71",
-    free: "https://scholar.google.com/scholar?q=Probabilistic+Artificial+Intelligence+Krause+H%C3%BCbotter", how: "Lecture notes from ETH Zurich on Bayesian learning, Gaussian processes, active learning and model-based RL. Free on arXiv." },
-  { title: "Machine Learning: Discriminative and Generative", authors: "Tony Jebara", year: "2004", topic: "Machine learning", weeks: "Weeks 56, 62 to 63", publisher: "https://link.springer.com/",
-    how: "A focused monograph on combining discriminative and generative models. Optional, after Week 63." },
-];
+// The book shelf now lives in src/data/readings/shelf.ts, next to the per-day readings.
 
 export type Channel = { name: string; by: string; topic: string; why: string; url: string };
 

@@ -1,5 +1,5 @@
 export const HUB_SECTIONS = [
-  { id: "library", title: "Library", blurb: "Reading companions for the key books, mapped to course weeks, with official free links." },
+  { id: "library", title: "Library", blurb: "Every book the daily readings draw on, with the weeks that use it and an official free link where one exists." },
   { id: "videos", title: "Video library", blurb: "The teachers and lecture series used in the lessons, by topic." },
   { id: "tools", title: "Tools", blurb: "Software for analysis, simulation and deep learning, with the week you start using each." },
   { id: "datasets", title: "Datasets", blurb: "Public neural datasets and benchmarks you will analyse." },
