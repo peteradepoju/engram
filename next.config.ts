@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   images: { unoptimized: true },
   pageExtensions: ["ts", "tsx", "mdx"],
   env: { NEXT_PUBLIC_BASE_PATH: basePath },
+  // Keep taking Next's security upgrades.
+  experimental: { agentUpgrade: "security" },
 };
 
 const withMDX = createMDX({
