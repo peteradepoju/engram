@@ -1,14 +1,20 @@
 /* Engram service worker: makes the installed app quick to open and lets lessons you have visited open offline.
    Pages always come from the network first, so new lessons appear straight away; the cache is only a fallback. */
-const VERSION = "engram-v4";
+const VERSION = "engram-v5";
+
+// Where the site is served from: "/engram" on the project site, "" behind our own domain.
+// Taken from the worker's own scope, so one file works in both places.
+const BASE = new URL(self.registration.scope).pathname.replace(/\/$/, "");
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const MAX_PAGES = 120;
 
-const OFFLINE_HTML = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const OFFLINE_PAGE = `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Offline | Engram</title><style>body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#111018;color:#ecebf2;text-align:center;padding:24px}
 a{color:#9d8bff}</style></head><body><div><h1 style="font-family:Georgia,serif">You are offline</h1>
-<p>This page has not been saved on this device yet. Lessons you have opened before still work offline.</p><p><a href="/today">Try again</a></p></div></body></html>`;
+<p>This page has not been saved on this device yet. Lessons you have opened before still work offline.</p><p><a href="__BASE__/today">Try again</a></p></div></body></html>`;
+
+const OFFLINE_HTML = () => OFFLINE_PAGE.replace("__BASE__", BASE);
 
 self.addEventListener("install", () => self.skipWaiting());
 
@@ -29,10 +35,11 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;                    // Supabase, YouTube, Pyodide CDN: leave alone
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/auth") || url.pathname === "/sw.js") return;
+  const path = url.pathname.startsWith(BASE) ? url.pathname.slice(BASE.length) : url.pathname;
+  if (path.startsWith("/api/") || path === "/sw.js") return;
 
   // Build files are content-hashed, so they never change: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/notebooks/") || url.pathname.startsWith("/data/") || url.pathname === "/pyodide-worker.js") {
+  if (path.startsWith("/_next/static/") || path.startsWith("/icons/") || path.startsWith("/notebooks/") || path.startsWith("/data/") || path === "/pyodide-worker.js") {
     event.respondWith((async () => {
       const cache = await caches.open(STATIC);
       const hit = await cache.match(req);
@@ -56,7 +63,7 @@ self.addEventListener("fetch", (event) => {
     } catch {
       const hit = await cache.match(req, { ignoreVary: true });
       if (hit) return hit;
-      if (req.mode === "navigate") return new Response(OFFLINE_HTML, { headers: { "content-type": "text/html; charset=utf-8" } });
+      if (req.mode === "navigate") return new Response(OFFLINE_HTML(), { headers: { "content-type": "text/html; charset=utf-8" } });
       return Response.error();
     }
   })());
@@ -68,16 +75,16 @@ self.addEventListener("push", (event) => {
   try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : "" }; }
   event.waitUntil(self.registration.showNotification(data.title || "Engram", {
     body: data.body || "Today's lesson is ready.",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/favicon-32.png",
+    icon: `${BASE}/icons/icon-192.png`,
+    badge: `${BASE}/icons/favicon-32.png`,
     tag: data.tag || "engram",
-    data: { url: data.url || "/today" },
+    data: { url: data.url || `${BASE}/today` },
   }));
 });
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL((event.notification.data && event.notification.data.url) || "/today", self.location.origin).href;
+  const url = new URL((event.notification.data && event.notification.data.url) || `${BASE}/today`, self.location.origin).href;
   event.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const w of wins) {

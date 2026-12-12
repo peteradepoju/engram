@@ -35,7 +35,7 @@ export function QuestionBank() {
     if (!user) return;
     const { data } = await supabase().from("projects").insert({ user_id: user.id, question_id: q.id, title: q.text.slice(0, 140), stage: "question" }).select("id").single();
     await supabase().from("questions").update({ status: "promoted" }).eq("id", q.id);
-    if (data) router.push(`/lab/projects/${data.id}`);
+    if (data) router.push(`/lab/project?id=${data.id}`);
   }
   function toggleTag(q: Q, tag: string) {
     const tags = q.tags.includes(tag) ? q.tags.filter((t) => t !== tag) : [...q.tags.filter((t) => !LEVELS.includes(t) || !LEVELS.includes(tag)), tag];

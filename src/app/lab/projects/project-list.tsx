@@ -23,7 +23,7 @@ export function ProjectList() {
   async function create() {
     if (!user || !title.trim()) return;
     const { data } = await supabase().from("projects").insert({ user_id: user.id, title: title.trim() }).select("id").single();
-    if (data) router.push(`/lab/projects/${data.id}`);
+    if (data) router.push(`/lab/project?id=${data.id}`);
   }
 
   if (!user) return null;
@@ -38,7 +38,7 @@ export function ProjectList() {
           const idx = STAGES.findIndex((s) => s.id === p.stage);
           return (
             <li key={p.id}>
-              <Link href={`/lab/projects/${p.id}`} className="card block p-4 hover:border-ink-3">
+              <Link href={`/lab/project?id=${p.id}`} className="card block p-4 hover:border-ink-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex-1 font-semibold">{p.title}</span>
                   {p.venue ? <span className="chip">{p.venue}</span> : null}

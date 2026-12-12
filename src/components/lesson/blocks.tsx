@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BASE } from "@/lib/base";
 import { Tex } from "./tex";
 
 const rich = (x: ReactNode) => (typeof x === "string" ? <p><Tex>{x}</Tex></p> : x);
@@ -88,7 +89,7 @@ export function Colab({ path, label = "Open the notebook in Colab" }: { path: st
       <a href={href} target="_blank" rel="noreferrer" className="btn !no-underline">
         <span className="rounded bg-[#f9ab00] px-1 text-[0.7rem] font-bold text-black">CO</span> {label}
       </a>
-      <a href={`/notebooks/${path}`} download className="btn !no-underline" title="Download, then in Colab choose File, Upload notebook (or open it in Jupyter)">
+      <a href={`${BASE}/notebooks/${path}`} download className="btn !no-underline" title="Download, then in Colab choose File, Upload notebook (or open it in Jupyter)">
         Download notebook (.ipynb)
       </a>
     </span>

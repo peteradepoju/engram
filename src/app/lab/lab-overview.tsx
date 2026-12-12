@@ -65,7 +65,7 @@ export function LabOverview() {
           <div className="flex items-center justify-between"><div className="font-semibold">Projects</div><Link href="/lab/projects" className="text-sm text-accent underline">All</Link></div>
           {projects.length ? (
             <ul className="mt-2 space-y-2">{projects.slice(0, 5).map((p) => (
-              <li key={p.id}><Link href={`/lab/projects/${p.id}`} className="flex justify-between gap-2 hover:underline"><span className="truncate">{p.title}</span><span className="chip shrink-0">{STAGES.find((s) => s.id === p.stage)?.label}</span></Link></li>
+              <li key={p.id}><Link href={`/lab/project?id=${p.id}`} className="flex justify-between gap-2 hover:underline"><span className="truncate">{p.title}</span><span className="chip shrink-0">{STAGES.find((s) => s.id === p.stage)?.label}</span></Link></li>
             ))}</ul>
           ) : <p className="mt-2 text-sm text-ink-3">Promote a question from the question bank to start your first project. The first guided research sprint is in Week 76.</p>}
         </section>

@@ -1,3 +1,4 @@
+import { BASE } from "@/lib/base";
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import "@fontsource/cormorant-garamond/500.css";
@@ -20,10 +21,10 @@ export const metadata: Metadata = {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
       { url: "/icon.svg", type: "image/svg+xml" },
-      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: `${BASE}/icons/favicon-32.png`, sizes: "32x32", type: "image/png" },
     ],
     shortcut: "/favicon.ico",
-    apple: "/icons/apple-touch-icon.png",
+    apple: `${BASE}/icons/apple-touch-icon.png`,
   },
 };
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { BASE } from "@/lib/base";
+
 import { useEffect, useState } from "react";
 
 /** Summaries of the Churchland et al. (2012) reaching data, precomputed by scripts/churchland-figures.py. */
@@ -16,7 +18,7 @@ let cache: Promise<ChurchlandData> | null = null;
 export function useChurchland(): ChurchlandData | null {
   const [data, setData] = useState<ChurchlandData | null>(null);
   useEffect(() => {
-    cache ??= fetch("/data/churchland-figures.json").then((r) => r.json());
+    cache ??= fetch(`${BASE}/data/churchland-figures.json`).then((r) => r.json());
     let live = true;
     cache.then((d) => { if (live) setData(d); }).catch(() => { cache = null; });
     return () => { live = false; };
