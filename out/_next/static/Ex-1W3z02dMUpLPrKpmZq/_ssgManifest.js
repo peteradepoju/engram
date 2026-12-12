@@ -1,1 +1,0 @@
-self.__SSG_MANIFEST=new Set(["\u002Fcurriculum\u002F[week]","\u002Fhub\u002F[section]","\u002Flearn\u002F[week]\u002F[day]","\u002Fpapers\u002F[id]"]);self.__SSG_MANIFEST_CB&&self.__SSG_MANIFEST_CB()

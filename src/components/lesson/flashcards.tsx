@@ -2,14 +2,12 @@
 
 import { useState } from "react";
 import { addCards, type CardContent } from "@/lib/progress";
-import { useUser } from "@/lib/hooks/use-user";
 import { Tex } from "./tex";
 import { useLesson } from "./context";
 
 /** The day's flashcards: flip through them, then add them to the spaced-review deck. */
 export function Flashcards({ cards }: { cards: { front: string; back: string }[] }) {
   const { lessonId } = useLesson();
-  const { user } = useUser();
   const [i, setI] = useState(0);
   const [flip, setFlip] = useState(false);
   const [added, setAdded] = useState<number | null>(null);
@@ -31,13 +29,9 @@ export function Flashcards({ cards }: { cards: { front: string; back: string }[]
         <button className="btn" disabled={i === 0} onClick={() => { setI(i - 1); setFlip(false); }}>Previous</button>
         <button className="btn" disabled={i === deck.length - 1} onClick={() => { setI(i + 1); setFlip(false); }}>Next</button>
         <div className="ml-auto">
-          {user ? (
-            <button className="btn btn-primary" disabled={added !== null} onClick={async () => setAdded(await addCards(lessonId, deck))}>
-              {added === null ? "Add to my review deck" : added === 0 ? "Already in your deck" : `Added ${added} cards`}
-            </button>
-          ) : (
-            <a className="btn" href="/login">Sign in to keep these cards</a>
-          )}
+          <button className="btn btn-primary" disabled={added !== null} onClick={async () => setAdded(await addCards(lessonId, deck))}>
+            {added === null ? "Add to my review deck" : added === 0 ? "Already in your deck" : `Added ${added} cards`}
+          </button>
         </div>
       </div>
     </section>

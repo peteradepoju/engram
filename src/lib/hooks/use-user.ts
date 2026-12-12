@@ -1,46 +1,45 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { User } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase/client";
 import { DEFAULT_START } from "@/lib/curriculum";
+import { useGoogle, type Account } from "@/lib/data/google";
+import { setSettings, useReady, useSettings } from "@/lib/data/store";
 
 export type Profile = {
   id: string;
   display_name: string | null;
   timezone: string;
   start_date: string;
-  calendar_token: string;
   tutor_enabled: boolean;
-  reminders_enabled?: boolean;
-  reminder_time?: string;
 };
 
-/** The signed-in user (or null), plus a loading flag. */
-export function useUser() {
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const sb = supabase();
-    sb.auth.getUser().then(({ data }) => { setUser(data.user ?? null); setLoading(false); });
-    const { data: sub } = sb.auth.onAuthStateChange((_e, session) => setUser(session?.user ?? null));
-    return () => sub.subscription.unsubscribe();
-  }, []);
-  return { user, loading };
+/**
+ * Engram keeps your work on this device, so there is always someone to keep it for: you.
+ * `account` is the Google account you connected for syncing between devices, or null when
+ * you have not connected one. Nothing is gated on it.
+ */
+export function useUser(): { user: { id: string }; account: Account | null; loading: boolean } {
+  const g = useGoogle();
+  const ready = useReady();
+  return { user: { id: "me" }, account: g.account, loading: !ready };
 }
 
-/** The signed-in user's profile row. New accounts start on the next Monday unless they choose otherwise. */
+/** Your name, timezone and start date, kept with everything else. */
 export function useProfile() {
-  const { user, loading } = useUser();
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    if (loading) return;
-    if (!user) { setProfile(null); setReady(true); return; }
-    supabase().from("profiles").select("*").eq("id", user.id).maybeSingle().then(({ data }) => {
-      setProfile((data as Profile) ?? { id: user.id, display_name: null, timezone: "Africa/Lagos", start_date: DEFAULT_START, calendar_token: "", tutor_enabled: true });
-      setReady(true);
+  const s = useSettings();
+  const ready = useReady();
+  const profile: Profile = {
+    id: "me",
+    display_name: s.display_name || null,
+    timezone: s.timezone,
+    start_date: s.start_date ?? DEFAULT_START,
+    tutor_enabled: s.tutor_enabled,
+  };
+  const setProfile = (patch: Partial<Profile>) =>
+    setSettings({
+      ...(patch.display_name !== undefined ? { display_name: patch.display_name ?? "" } : {}),
+      ...(patch.timezone !== undefined ? { timezone: patch.timezone } : {}),
+      ...(patch.start_date !== undefined ? { start_date: patch.start_date } : {}),
+      ...(patch.tutor_enabled !== undefined ? { tutor_enabled: patch.tutor_enabled } : {}),
     });
-  }, [user, loading]);
-  return { user, profile, setProfile, ready };
+  return { user: { id: "me" }, profile, setProfile, ready };
 }

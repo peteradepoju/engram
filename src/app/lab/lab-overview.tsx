@@ -1,35 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
+import { useColl, useReady } from "@/lib/data/store";
 import { STAGES } from "./lab-nav";
 
-type Project = { id: string; title: string; stage: string; venue: string | null; deadline: string | null; updated_at: string };
-
 export function LabOverview() {
-  const { user } = useUser();
-  const [counts, setCounts] = useState({ journal: 0, questions: 0 });
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [recent, setRecent] = useState<{ id: string; text: string; status: string }[]>([]);
+  const ready = useReady();
+  const journal = useColl("journal");
+  const questions = useColl("questions");
+  const all = useColl("projects");
 
-  useEffect(() => {
-    if (!user) return;
-    const sb = supabase();
-    Promise.all([
-      sb.from("journal_entries").select("id", { count: "exact", head: true }).eq("user_id", user.id),
-      sb.from("questions").select("id", { count: "exact", head: true }).eq("user_id", user.id),
-      sb.from("projects").select("id, title, stage, venue, deadline, updated_at").eq("user_id", user.id).order("updated_at", { ascending: false }),
-      sb.from("questions").select("id, text, status").eq("user_id", user.id).eq("status", "open").order("created_at", { ascending: false }).limit(5),
-    ]).then(([j, q, p, r]) => {
-      setCounts({ journal: j.count ?? 0, questions: q.count ?? 0 });
-      setProjects((p.data ?? []) as Project[]);
-      setRecent((r.data ?? []) as typeof recent);
-    });
-  }, [user]);
+  const projects = [...all].sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
+  const recent = questions.filter((q) => q.status === "open").sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? "")).slice(0, 5);
+  const counts = { journal: journal.length, questions: questions.length };
 
-  if (!user) return null;
+  if (!ready) return null;
   const byStage = (s: string) => projects.filter((p) => p.stage === s).length;
 
   return (

@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useProfile } from "@/lib/hooks/use-user";
+import { BASE } from "@/lib/base";
+import { askTutor, hasKey, type Msg } from "@/lib/data/gemini";
+import { useSettings } from "@/lib/data/store";
 import { RichText } from "./rich-text";
-
-type Msg = { role: "user" | "assistant"; content: string };
 
 /** The AI tutor: ask about anything on the page. It explains, gives hints and checks reasoning. */
 export function Tutor({ lessonId, lessonTitle }: { lessonId: string; lessonTitle: string }) {
-  const { user, profile } = useProfile();
+  const s = useSettings();
   const [open, setOpen] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -29,20 +29,15 @@ export function Tutor({ lessonId, lessonTitle }: { lessonId: string; lessonTitle
     setBusy(true);
     try {
       const sel = typeof window !== "undefined" ? window.getSelection()?.toString().slice(0, 1500) : "";
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ lessonId, lessonTitle, selection: sel, messages: next.slice(-10) }),
-      });
-      const data = await res.json();
-      setMsgs([...next, { role: "assistant", content: data.reply ?? data.error ?? "Something went wrong." }]);
+      const context = `Lesson: ${lessonTitle} (${lessonId}).` + (sel ? `\nThe learner selected this text on the page:\n"""${sel}"""` : "");
+      setMsgs([...next, { role: "assistant", content: await askTutor(next, context) }]);
     } catch {
       setMsgs([...next, { role: "assistant", content: "I couldn't reach the tutor. Check your connection and try again." }]);
     }
     setBusy(false);
   }
 
-  if (profile && !profile.tutor_enabled) return null;
+  if (!s.tutor_enabled) return null;
   return (
     <>
       <button onClick={() => setOpen((o) => !o)}
@@ -67,14 +62,14 @@ export function Tutor({ lessonId, lessonTitle }: { lessonId: string; lessonTitle
             ))}
             {busy ? <div className="text-ink-3">Thinking…</div> : null}
           </div>
-          {user ? (
+          {hasKey() ? (
             <div className="flex gap-2 border-t border-line p-3">
               <textarea className="input !py-2 text-base md:text-[0.95rem]" rows={2} value={text} onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(); } }} placeholder="Ask a question" />
               <button className="btn btn-primary" onClick={send} disabled={busy || !text.trim()}>Send</button>
             </div>
           ) : (
-            <div className="border-t border-line p-3 text-sm"><a href="/login" className="font-semibold text-accent underline">Sign in</a> to use the tutor.</div>
+            <div className="border-t border-line p-3 text-sm">The tutor runs on your own free Gemini key, because Engram has no server. <a href={`${BASE}/settings`} className="font-semibold text-accent underline">Add one in Settings</a>; it takes a minute.</div>
           )}
         </div>
       ) : null}

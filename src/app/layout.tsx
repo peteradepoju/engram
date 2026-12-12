@@ -9,6 +9,7 @@ import "@fontsource-variable/jetbrains-mono";
 import "./atlas.css";
 import { SiteHeader, BottomTabs } from "@/components/nav";
 import { ServiceWorker } from "@/components/service-worker";
+import { AppData } from "@/lib/data/provider";
 
 export const metadata: Metadata = {
   title: { default: "Engram: learn NeuroAI from scratch", template: "%s | Engram" },
@@ -48,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-dvh">
+        <AppData />
         <SiteHeader />
         <main className="pb-24 md:pb-10">{children}</main>
         <BottomTabs />

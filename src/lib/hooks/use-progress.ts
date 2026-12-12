@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
+import { useSyncExternalStore } from "react";
+import { all, subscribe, version } from "@/lib/data/store";
 
 export type ProgressData = {
   completed: Set<string>;
@@ -14,34 +14,31 @@ export type ProgressData = {
   quizzes: { quiz_id: string; score: number; total: number; created_at: string }[];
 };
 
-/** Everything the dashboard pages need about the signed-in learner, loaded in parallel. */
-export function useProgress(userId: string | undefined) {
-  const [data, setData] = useState<ProgressData | null>(null);
-  useEffect(() => {
-    if (!userId) return;
-    const sb = supabase();
-    const now = new Date().toISOString();
-    Promise.all([
-      sb.from("lesson_progress").select("lesson_id").eq("user_id", userId),
-      sb.from("study_days").select("day, minutes").eq("user_id", userId),
-      sb.from("cards").select("card_id", { count: "exact", head: true }).eq("user_id", userId).lte("due", now),
-      sb.from("cards").select("card_id", { count: "exact", head: true }).eq("user_id", userId),
-      sb.from("journal_entries").select("id", { count: "exact", head: true }).eq("user_id", userId),
-      sb.from("questions").select("id", { count: "exact", head: true }).eq("user_id", userId),
-      sb.from("paper_notes").select("paper_id", { count: "exact", head: true }).eq("user_id", userId).in("status", ["read", "deep"]),
-      sb.from("quiz_attempts").select("quiz_id, score, total, created_at").eq("user_id", userId).order("created_at", { ascending: false }).limit(500),
-    ]).then(([lp, sd, due, deck, j, q, p, qa]) => {
-      setData({
-        completed: new Set((lp.data ?? []).map((r) => r.lesson_id as string)),
-        studyDays: new Map((sd.data ?? []).map((r) => [r.day as string, r.minutes as number])),
-        dueCards: due.count ?? 0,
-        deck: deck.count ?? 0,
-        journalCount: j.count ?? 0,
-        questionCount: q.count ?? 0,
-        papersRead: p.count ?? 0,
-        quizzes: (qa.data ?? []) as ProgressData["quizzes"],
-      });
-    });
-  }, [userId]);
-  return data;
+function read(): ProgressData {
+  const now = new Date().toISOString();
+  const cards = all("cards");
+  return {
+    completed: new Set(all("lessons").map((l) => l.id)),
+    studyDays: new Map(all("days").map((d) => [d.id, d.minutes])),
+    dueCards: cards.filter((c) => c.due <= now).length,
+    deck: cards.length,
+    journalCount: all("journal").length,
+    questionCount: all("questions").length,
+    papersRead: all("paperNotes").filter((p) => p.status === "read" || p.status === "deep").length,
+    quizzes: all("quizzes")
+      .map((q) => ({ quiz_id: q.quiz_id, score: q.score, total: q.total, created_at: q.created_at }))
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .slice(0, 500),
+  };
+}
+
+let cache: { v: number; data: ProgressData } | null = null;
+
+/** Everything the dashboard pages need, straight from the device copy. */
+export function useProgress(_userId?: string): ProgressData {
+  return useSyncExternalStore(subscribe, () => {
+    const v = version();
+    if (!cache || cache.v !== v) cache = { v, data: read() };
+    return cache.data;
+  }, () => cache?.data ?? read());
 }

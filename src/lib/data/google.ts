@@ -48,7 +48,9 @@ function save() {
 }
 
 export const googleState = () => state;
-export function useGoogle() { return useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb); }, () => state); }
+/** What the server (and the first paint) sees: nobody connected. */
+const SERVER_STATE: State = { account: null, token: null, wanted: ["base"], busy: false, error: null };
+export function useGoogle() { return useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb); }, () => state, () => SERVER_STATE); }
 export const isConnected = () => !!state.account;
 export const hasToken = () => !!state.token && state.token.exp > Date.now() + 30_000;
 export function hasScope(set: ScopeSet): boolean { return !!state.token && SCOPES[set].every(s => s.startsWith("http") ? state.token!.scopes.includes(s) : true); }

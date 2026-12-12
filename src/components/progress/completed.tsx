@@ -1,20 +1,13 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
+import { createContext, useContext } from "react";
+import { useColl } from "@/lib/data/store";
 
 const Ctx = createContext<Set<string>>(new Set());
 
-/** Loads the learner's completed lessons once, for tick marks across a page. */
+/** The lessons you have finished, for tick marks across a page. Read from the device copy. */
 export function CompletedProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useUser();
-  const [done, setDone] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    if (!user) return;
-    supabase().from("lesson_progress").select("lesson_id").eq("user_id", user.id)
-      .then(({ data }) => setDone(new Set((data ?? []).map((r) => r.lesson_id as string))));
-  }, [user]);
+  const done = new Set(useColl("lessons").map((l) => l.id));
   return <Ctx.Provider value={done}>{children}</Ctx.Provider>;
 }
 

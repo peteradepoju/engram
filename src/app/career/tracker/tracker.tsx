@@ -1,41 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
+import { useState } from "react";
+import { put, remove, useColl, useReady } from "@/lib/data/store";
+import { type Application, type ApplicationStatus, newId } from "@/lib/data/model";
 
-type App = { id: string; programme: string; institution: string | null; country: string | null; deadline: string | null; status: string; url: string | null; notes: string };
-const STATUSES = ["researching", "contacted", "preparing", "submitted", "interview", "offer", "declined", "rejected"];
+const STATUSES: ApplicationStatus[] = ["researching", "contacted", "preparing", "submitted", "interview", "offer", "declined", "rejected"];
 
 export function Tracker() {
-  const { user } = useUser();
-  const [apps, setApps] = useState<App[]>([]);
+  const ready = useReady();
+  const rows = useColl("applications");
   const [form, setForm] = useState({ programme: "", institution: "", country: "", deadline: "", url: "" });
 
-  async function load(uid: string) {
-    const { data } = await supabase().from("applications").select("*").eq("user_id", uid).order("deadline", { ascending: true, nullsFirst: false });
-    setApps((data ?? []) as App[]);
-  }
-  useEffect(() => { if (user) void load(user.id); }, [user]);
+  const apps = [...rows].sort((a, b) => (a.deadline ?? "9999").localeCompare(b.deadline ?? "9999"));
 
-  async function add() {
-    if (!user || !form.programme.trim()) return;
-    await supabase().from("applications").insert({ user_id: user.id, programme: form.programme.trim(), institution: form.institution || null, country: form.country || null, deadline: form.deadline || null, url: form.url || null });
+  function add() {
+    if (!form.programme.trim()) return;
+    put("applications", newId(), {
+      programme: form.programme.trim(), institution: form.institution || null, country: form.country || null,
+      deadline: form.deadline || null, url: form.url || null, status: "researching", notes: "", created_at: new Date().toISOString(),
+    });
     setForm({ programme: "", institution: "", country: "", deadline: "", url: "" });
-    void load(user.id);
   }
-  async function patch(id: string, p: Partial<App>) {
-    if (!user) return;
-    setApps((a) => a.map((x) => (x.id === id ? { ...x, ...p } : x)));
-    await supabase().from("applications").update(p).eq("id", id);
-  }
-  async function remove(id: string) {
-    if (!user || !confirm("Remove this entry?")) return;
-    await supabase().from("applications").delete().eq("id", id);
-    void load(user.id);
-  }
+  function patch(id: string, p: Partial<Application>) { put("applications", id, p); }
+  function drop(id: string) { if (confirm("Remove this entry?")) remove("applications", id); }
 
-  if (!user) return null;
+  if (!ready) return null;
   return (
     <div className="mt-6 space-y-4">
       <section className="card grid gap-2 p-4 sm:grid-cols-6">
@@ -53,10 +42,10 @@ export function Tracker() {
               <span className="flex-1 font-semibold">{a.url ? <a href={a.url} target="_blank" rel="noreferrer" className="hover:underline">{a.programme}</a> : a.programme}</span>
               <span className="text-sm text-ink-3">{[a.institution, a.country].filter(Boolean).join(", ")}</span>
               {a.deadline ? <span className="chip !bg-warn-soft !text-warn">{new Date(a.deadline + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</span> : null}
-              <select className="input !w-auto !py-1" value={a.status} onChange={(e) => patch(a.id, { status: e.target.value })}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-              <button className="text-sm text-ink-3 hover:text-bad" onClick={() => remove(a.id)}>Remove</button>
+              <select className="input !w-auto !py-1" value={a.status} onChange={(e) => patch(a.id, { status: e.target.value as ApplicationStatus })}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
+              <button className="text-sm text-ink-3 hover:text-bad" onClick={() => drop(a.id)}>Remove</button>
             </div>
-            <textarea className="input mt-2" rows={2} placeholder="Notes: supervisors, requirements, references, replies" value={a.notes} onChange={(e) => patch(a.id, { notes: e.target.value })} />
+            <textarea className="input mt-2" rows={2} placeholder="Notes: supervisors, requirements, references, replies" value={a.notes ?? ""} onChange={(e) => patch(a.id, { notes: e.target.value })} />
           </li>
         ))}
         {!apps.length ? <li className="text-sm text-ink-3">Nothing tracked yet. Start your shortlist in Week 140, or now if you like.</li> : null}

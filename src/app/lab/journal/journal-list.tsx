@@ -1,42 +1,30 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
+import { useState } from "react";
+import { newId } from "@/lib/data/model";
+import { put, remove as removeRec, useColl } from "@/lib/data/store";
 import { recordStudy } from "@/lib/progress";
 
-type Entry = { id: string; source: string | null; body: string; created_at: string };
-
 export function JournalList() {
-  const { user } = useUser();
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const entries = useColl("journal").slice().sort((a, b) => b.created_at.localeCompare(a.created_at));
   const [body, setBody] = useState("");
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState("");
 
-  async function load(uid: string) {
-    const { data } = await supabase().from("journal_entries").select("*").eq("user_id", uid).order("created_at", { ascending: false }).limit(500);
-    setEntries((data ?? []) as Entry[]);
-  }
-  useEffect(() => { if (user) void load(user.id); }, [user]);
-
   async function add() {
-    if (!user || !body.trim()) return;
-    const sb = supabase();
-    const { data } = await sb.from("journal_entries").insert({ user_id: user.id, source: "free", body: body.trim() }).select("id").single();
-    if (q.trim() && data) await sb.from("questions").insert({ user_id: user.id, journal_id: data.id, text: q.trim() });
+    if (!body.trim()) return;
+    const now = new Date().toISOString();
+    const entry = newId();
+    put("journal", entry, { source: "free", body: body.trim(), created_at: now });
+    if (q.trim()) put("questions", newId(), { journal_id: entry, text: q.trim(), tags: [], status: "open", created_at: now });
     await recordStudy(15);
     setBody(""); setQ("");
-    void load(user.id);
   }
 
-  async function remove(id: string) {
-    if (!user || !confirm("Delete this entry?")) return;
-    await supabase().from("journal_entries").delete().eq("id", id);
-    void load(user.id);
+  function del(id: string) {
+    if (confirm("Delete this entry?")) removeRec("journal", id);
   }
 
-  if (!user) return null;
   const shown = entries.filter((e) => !filter || e.body.toLowerCase().includes(filter.toLowerCase()));
 
   return (
@@ -53,7 +41,7 @@ export function JournalList() {
           <li key={e.id} className="card p-4">
             <div className="flex justify-between text-xs text-ink-3">
               <span>{new Date(e.created_at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}{e.source && e.source !== "free" ? ` · ${e.source}` : ""}</span>
-              <button className="hover:text-bad" onClick={() => remove(e.id)}>Delete</button>
+              <button className="hover:text-bad" onClick={() => del(e.id)}>Delete</button>
             </div>
             <p className="mt-2 whitespace-pre-wrap">{e.body}</p>
           </li>

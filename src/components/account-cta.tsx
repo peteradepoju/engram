@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useUser } from "@/lib/hooks/use-user";
+import { useColl } from "@/lib/data/store";
 
-/** "Create a free account" for visitors; "Go to today" once signed in. */
+/** "Start the course" for a first visit; "Go to today" once there is any progress on this device. */
 export function AccountCta() {
-  const { user, loading } = useUser();
-  if (loading) return <span className="btn btn-primary invisible justify-center !py-3">Loading</span>;
-  return user
-    ? <Link href="/today" className="btn btn-primary justify-center !py-3">Go to today&apos;s plan</Link>
-    : <Link href="/login" className="btn btn-primary justify-center !py-3">Create a free account</Link>;
+  const started = useColl("lessons").length > 0 || useColl("days").length > 0;
+  return (
+    <Link href="/today" className="btn btn-primary justify-center !py-3">
+      {started ? "Go to today's plan" : "Start the course"}
+    </Link>
+  );
 }

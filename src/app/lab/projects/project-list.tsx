@@ -1,37 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
+import { create, useColl, useReady } from "@/lib/data/store";
+import { newProject } from "@/lib/data/model";
 import { STAGES } from "../lab-nav";
 
-type P = { id: string; title: string; stage: string; venue: string | null; deadline: string | null; updated_at: string; is_public: boolean };
-
 export function ProjectList() {
-  const { user } = useUser();
+  const ready = useReady();
   const router = useRouter();
-  const [ps, setPs] = useState<P[]>([]);
+  const all = useColl("projects");
   const [title, setTitle] = useState("");
-  useEffect(() => {
-    if (!user) return;
-    supabase().from("projects").select("id, title, stage, venue, deadline, updated_at, is_public").eq("user_id", user.id).order("updated_at", { ascending: false })
-      .then(({ data }) => setPs((data ?? []) as P[]));
-  }, [user]);
+  const ps = [...all].sort((a, b) => (b.updated_at ?? "").localeCompare(a.updated_at ?? ""));
 
-  async function create() {
-    if (!user || !title.trim()) return;
-    const { data } = await supabase().from("projects").insert({ user_id: user.id, title: title.trim() }).select("id").single();
-    if (data) router.push(`/lab/project?id=${data.id}`);
+  function start() {
+    if (!title.trim()) return;
+    const p = create("projects", newProject(title.trim()));
+    router.push(`/lab/project?id=${p.id}`);
   }
 
-  if (!user) return null;
+  if (!ready) return null;
   return (
     <div className="mt-6 space-y-4">
       <div className="flex gap-2">
         <input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="New project: a working title or question" />
-        <button className="btn btn-primary" onClick={create} disabled={!title.trim()}>Create</button>
+        <button className="btn btn-primary" onClick={start} disabled={!title.trim()}>Create</button>
       </div>
       <ul className="space-y-2">
         {ps.map((p) => {

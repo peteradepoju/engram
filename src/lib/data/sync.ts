@@ -18,8 +18,11 @@ interface SyncState { status: SyncStatus; at: number | null; error: string | nul
 let st: SyncState = { status: "off", at: null, error: null, folder: null, detail: "" };
 const subs = new Set<() => void>();
 const set = (p: Partial<SyncState>) => { st = { ...st, ...p }; subs.forEach(f => f()); };
-export const useSync = () => useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb); }, () => st);
+const SERVER_STATE: SyncState = { status: "off", at: null, error: null, folder: null, detail: "" };
+export const useSync = () => useSyncExternalStore(cb => { subs.add(cb); return () => subs.delete(cb); }, () => st, () => SERVER_STATE);
 export const syncState = () => st;
+/** A link to the Drive folder, once sync has found or made it. */
+export const folderOf = (s: SyncState) => (s.folder ? `https://drive.google.com/drive/folders/${s.folder}` : null);
 
 interface Meta { account: string; root?: string; syncDir?: string; mine?: string; seen: Record<string, string>; uploadedAt?: number }
 const metaKey = "engram:sync:meta";

@@ -1,18 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
+import { put, remove as removeRec, useColl, useReady, useRec } from "@/lib/data/store";
+import { type Project, type ProjectStage, newId } from "@/lib/data/model";
 import { STAGES, VENUES } from "../lab-nav";
 
 type Fields = Record<string, string>;
-type Project = {
-  id: string; title: string; stage: string; hypothesis: Fields; plan: Fields; outline: Fields; results: string;
-  venue: string | null; deadline: string | null; submission_status: string | null; is_public: boolean;
-};
-type Draft = { id: string; title: string; url: string | null; notes: string; created_at: string };
 
 const SECTIONS: { key: "hypothesis" | "plan" | "outline"; title: string; fields: [string, string][] }[] = [
   { key: "hypothesis", title: "Hypothesis", fields: [
@@ -43,62 +38,45 @@ const SECTIONS: { key: "hypothesis" | "plan" | "outline"; title: string; fields:
 
 export function ProjectEditor() {
   const id = useSearchParams().get("id") ?? "";
-  const { user } = useUser();
+  const ready = useReady();
   const router = useRouter();
-  const [p, setP] = useState<Project | null>(null);
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [saved, setSaved] = useState("");
+  const p = useRec("projects", id);
+  const allDrafts = useColl("drafts");
   const [draft, setDraft] = useState({ title: "", url: "" });
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    if (!user) return;
-    const sb = supabase();
-    sb.from("projects").select("*").eq("id", id).maybeSingle().then(({ data }) => setP(data as Project));
-    sb.from("drafts").select("*").eq("project_id", id).order("created_at", { ascending: false }).then(({ data }) => setDrafts((data ?? []) as Draft[]));
-  }, [user, id]);
+  const drafts = allDrafts.filter((d) => d.project_id === id).sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
 
   function change(patch: Partial<Project>) {
-    if (!p) return;
-    const next = { ...p, ...patch };
-    setP(next);
-    setSaved("Saving…");
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(async () => {
-      const { id: _id, ...rest } = next;
-      await supabase().from("projects").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id);
-      setSaved("Saved");
-    }, 700);
+    put("projects", id, { ...patch, updated_at: new Date().toISOString() });
   }
 
-  async function addDraft() {
-    if (!user || !draft.title.trim()) return;
-    await supabase().from("drafts").insert({ project_id: id, user_id: user.id, title: draft.title.trim(), url: draft.url.trim() || null });
+  function addDraft() {
+    if (!draft.title.trim()) return;
+    put("drafts", newId(), { project_id: id, title: draft.title.trim(), url: draft.url.trim() || null, notes: "", created_at: new Date().toISOString() });
     setDraft({ title: "", url: "" });
-    const { data } = await supabase().from("drafts").select("*").eq("project_id", id).order("created_at", { ascending: false });
-    setDrafts((data ?? []) as Draft[]);
   }
 
-  async function remove() {
+  function remove() {
     if (!confirm("Delete this project and its drafts? This cannot be undone.")) return;
-    await supabase().from("projects").delete().eq("id", id);
+    for (const d of drafts) removeRec("drafts", d.id);
+    removeRec("projects", id);
     router.push("/lab/projects");
   }
 
-  if (!user) return null;
-  if (!p) return <div className="mx-auto max-w-3xl px-4 pt-10 text-ink-3">Loading project…</div>;
+  if (!ready) return <div className="mx-auto max-w-3xl px-4 pt-10 text-ink-3">Loading project…</div>;
+  if (!p) return <div className="mx-auto max-w-3xl px-4 pt-10 text-ink-3">That project is not on this device.</div>;
   const idx = STAGES.findIndex((s) => s.id === p.stage);
 
   return (
     <div className="mx-auto max-w-3xl px-4 pt-8">
-      <nav className="flex justify-between text-sm text-ink-3"><Link href="/lab/projects" className="hover:text-ink">← Projects</Link><span>{saved}</span></nav>
+      <nav className="flex justify-between text-sm text-ink-3"><Link href="/lab/projects" className="hover:text-ink">← Projects</Link><span>Saved</span></nav>
       <input className="mt-4 w-full bg-transparent text-2xl font-semibold outline-none" style={{ fontFamily: "var(--font-serif)" }} value={p.title} onChange={(e) => change({ title: e.target.value })} aria-label="Project title" />
 
       <section className="card mt-4 p-4">
         <div className="eyebrow">Stage</div>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {STAGES.map((s, i) => (
-            <button key={s.id} onClick={() => change({ stage: s.id })} className={`chip !py-1.5 ${i === idx ? "!bg-accent !text-white" : i < idx ? "!bg-accent-soft !text-accent" : ""}`}>{i + 1}. {s.label}</button>
+            <button key={s.id} onClick={() => change({ stage: s.id as ProjectStage })} className={`chip !py-1.5 ${i === idx ? "!bg-accent !text-white" : i < idx ? "!bg-accent-soft !text-accent" : ""}`}>{i + 1}. {s.label}</button>
           ))}
         </div>
         <p className="mt-2 text-sm text-ink-2">{STAGES[idx]?.hint}</p>
@@ -111,8 +89,8 @@ export function ProjectEditor() {
             {sec.fields.map(([k, label]) => (
               <label key={k} className="block text-sm">
                 <span className="text-ink-2">{label}</span>
-                <textarea className="input mt-1" rows={k === "abstract" || k === "method" || k === "figures" ? 5 : 2} value={p[sec.key]?.[k] ?? ""}
-                  onChange={(e) => change({ [sec.key]: { ...(p[sec.key] ?? {}), [k]: e.target.value } } as Partial<Project>)} />
+                <textarea className="input mt-1" rows={k === "abstract" || k === "method" || k === "figures" ? 5 : 2} value={(p[sec.key] as Fields)?.[k] ?? ""}
+                  onChange={(e) => change({ [sec.key]: { ...((p[sec.key] as Fields) ?? {}), [k]: e.target.value } } as Partial<Project>)} />
               </label>
             ))}
           </div>
@@ -121,7 +99,7 @@ export function ProjectEditor() {
 
       <section className="mt-6">
         <h2 className="text-xl font-semibold">Results log</h2>
-        <textarea className="input mt-2" rows={6} value={p.results} placeholder="Dated notes: what you ran, what came out, what it means." onChange={(e) => change({ results: e.target.value })} />
+        <textarea className="input mt-2" rows={6} value={p.results ?? ""} placeholder="Dated notes: what you ran, what came out, what it means." onChange={(e) => change({ results: e.target.value })} />
       </section>
 
       <section className="mt-6">
@@ -140,7 +118,7 @@ export function ProjectEditor() {
           </label>
         </div>
         <label className="mt-3 flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={p.is_public} onChange={(e) => change({ is_public: e.target.checked })} /> Show this project on my public portfolio
+          <input type="checkbox" checked={!!p.is_public} onChange={(e) => change({ is_public: e.target.checked })} /> Show this project on my public portfolio
         </label>
       </section>
 

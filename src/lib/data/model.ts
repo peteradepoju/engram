@@ -84,3 +84,14 @@ export const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
+/** A fresh project record, with the empty shapes the editor expects. */
+export function newProject(title: string, questionId: string | null = null): Project {
+  const now = new Date().toISOString();
+  return {
+    id: newId(), question_id: questionId, title, stage: "question",
+    hypothesis: {}, plan: {}, outline: {}, results: "",
+    venue: null, deadline: null, submission_status: null,
+    is_public: false, created_at: now, updated_at: now,
+  };
+}

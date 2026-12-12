@@ -1,54 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { supabase } from "@/lib/supabase/client";
-import { useUser } from "@/lib/hooks/use-user";
-
-type Q = { id: string; text: string; tags: string[]; status: string; created_at: string };
+import { create, put, useColl, useReady } from "@/lib/data/store";
+import { type Question as Q, type QuestionStatus, newId, newProject } from "@/lib/data/model";
 const LEVELS = ["computational", "algorithmic", "implementational"];
 
 export function QuestionBank() {
-  const { user } = useUser();
+  const ready = useReady();
   const router = useRouter();
-  const [qs, setQs] = useState<Q[]>([]);
+  const rows = useColl("questions");
   const [text, setText] = useState("");
   const [show, setShow] = useState("open");
 
-  async function load(uid: string) {
-    const { data } = await supabase().from("questions").select("*").eq("user_id", uid).order("created_at", { ascending: false });
-    setQs((data ?? []) as Q[]);
-  }
-  useEffect(() => { if (user) void load(user.id); }, [user]);
+  const qs = [...rows].sort((a, b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
 
-  async function add() {
-    if (!user || !text.trim()) return;
-    await supabase().from("questions").insert({ user_id: user.id, text: text.trim() });
-    setText(""); void load(user.id);
+  function add() {
+    if (!text.trim()) return;
+    put("questions", newId(), { journal_id: null, text: text.trim(), tags: [], status: "open", created_at: new Date().toISOString() });
+    setText("");
   }
-  async function update(id: string, patch: Partial<Q>) {
-    if (!user) return;
-    await supabase().from("questions").update(patch).eq("id", id);
-    void load(user.id);
-  }
-  async function promote(q: Q) {
-    if (!user) return;
-    const { data } = await supabase().from("projects").insert({ user_id: user.id, question_id: q.id, title: q.text.slice(0, 140), stage: "question" }).select("id").single();
-    await supabase().from("questions").update({ status: "promoted" }).eq("id", q.id);
-    if (data) router.push(`/lab/project?id=${data.id}`);
+  function update(id: string, patch: Partial<Q>) { put("questions", id, patch); }
+  function promote(q: Q) {
+    const p = create("projects", newProject(q.text.slice(0, 140), q.id));
+    update(q.id, { status: "promoted" });
+    router.push(`/lab/project?id=${p.id}`);
   }
   function toggleTag(q: Q, tag: string) {
-    const tags = q.tags.includes(tag) ? q.tags.filter((t) => t !== tag) : [...q.tags.filter((t) => !LEVELS.includes(t) || !LEVELS.includes(tag)), tag];
-    void update(q.id, { tags });
+    const tags = (q.tags ?? []).includes(tag) ? q.tags.filter((t) => t !== tag) : [...q.tags.filter((t) => !LEVELS.includes(t) || !LEVELS.includes(tag)), tag];
+    update(q.id, { tags });
   }
 
-  if (!user) return null;
+  if (!ready) return null;
   const shown = qs.filter((q) => show === "all" || q.status === show);
 
   return (
     <div className="mt-6 space-y-4">
       <div className="flex gap-2">
-        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a question" onKeyDown={(e) => { if (e.key === "Enter") void add(); }} />
+        <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a question" onKeyDown={(e) => { if (e.key === "Enter") add(); }} />
         <button className="btn btn-primary" onClick={add} disabled={!text.trim()}>Add</button>
       </div>
       <div className="flex flex-wrap gap-2 text-sm">
@@ -65,15 +54,15 @@ export function QuestionBank() {
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
               <span className="text-ink-3">Marr level:</span>
               {LEVELS.map((l) => (
-                <button key={l} className={`chip ${q.tags.includes(l) ? "!bg-accent-soft !text-accent" : ""}`} onClick={() => toggleTag(q, l)}>{l}</button>
+                <button key={l} className={`chip ${(q.tags ?? []).includes(l) ? "!bg-accent-soft !text-accent" : ""}`} onClick={() => toggleTag(q, l)}>{l}</button>
               ))}
-              {q.tags.filter((t) => !LEVELS.includes(t)).map((t) => <span key={t} className="chip">{t}</span>)}
+              {(q.tags ?? []).filter((t) => !LEVELS.includes(t)).map((t) => <span key={t} className="chip">{t}</span>)}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {q.status !== "promoted" ? <button className="btn btn-primary !py-1" onClick={() => promote(q)}>Make it a project</button> : null}
-              {q.status === "open" ? <button className="btn !py-1" onClick={() => update(q.id, { status: "parked" })}>Park</button> : null}
-              {q.status === "parked" ? <button className="btn !py-1" onClick={() => update(q.id, { status: "open" })}>Reopen</button> : null}
-              {q.status !== "answered" ? <button className="btn !py-1" onClick={() => update(q.id, { status: "answered" })}>Answered</button> : null}
+              {q.status === "open" ? <button className="btn !py-1" onClick={() => update(q.id, { status: "parked" as QuestionStatus })}>Park</button> : null}
+              {q.status === "parked" ? <button className="btn !py-1" onClick={() => update(q.id, { status: "open" as QuestionStatus })}>Reopen</button> : null}
+              {q.status !== "answered" ? <button className="btn !py-1" onClick={() => update(q.id, { status: "answered" as QuestionStatus })}>Answered</button> : null}
             </div>
           </li>
         ))}

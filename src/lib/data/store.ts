@@ -132,11 +132,12 @@ export function subscribe(fn: () => void) { listeners.add(fn); return () => { li
 export const version = () => globalVersion;
 
 // ── React ──────────────────────────────────────────────────────────────────
+const EMPTY: never[] = [];
 export function useColl<C extends CollName>(coll: C): Collections[C][] {
-  return useSyncExternalStore(subscribe, () => all(coll));
+  return useSyncExternalStore(subscribe, () => all(coll), () => EMPTY);
 }
 export function useRec<C extends CollName>(coll: C, id: string | null | undefined): Collections[C] | undefined {
-  return useSyncExternalStore(subscribe, () => (id ? get(coll, id) : undefined));
+  return useSyncExternalStore(subscribe, () => (id ? get(coll, id) : undefined), () => undefined);
 }
 let settingsCache: { v: number; s: Settings } | null = null;
 export function useSettings(): Settings {
@@ -144,9 +145,9 @@ export function useSettings(): Settings {
     const v = versions.settings ?? 0;
     if (!settingsCache || settingsCache.v !== v) settingsCache = { v, s: settings() };
     return settingsCache.s;
-  });
+  }, () => DEFAULT_SETTINGS);
 }
-export function useVersion() { return useSyncExternalStore(subscribe, version); }
+export function useVersion() { return useSyncExternalStore(subscribe, version, () => 0); }
 
 /** For tests: start from empty. */
 export function _reset(d: DataSet = {}) { data = d; for (const k of Object.keys(versions)) versions[k]++; cache.clear(); settingsCache = null; }
@@ -157,3 +158,6 @@ export function putFrom<C extends CollName>(coll: C, id: string, patch: Partial<
   for (const [k, v] of Object.entries(patch)) if (k !== "id" && v !== undefined) f[k] = v;
   return applyRemote({ [coll]: { [id]: setFields(undefined, id, f, stamp) } });
 }
+
+/** True once the device copy has been read from IndexedDB. Screens show their own skeleton until then. */
+export function useReady() { return useSyncExternalStore(subscribe, isReady, () => false); }

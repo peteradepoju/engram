@@ -114,7 +114,7 @@ function mobileContext(path: string): { back: string; title: string } | null {
   if (/^\/lab\/(journal|projects|questions)/.test(path)) return { back: "/lab", title: "Lab" };
   if (/^\/hub\/.+/.test(path)) return { back: "/hub", title: "Hub" };
   if (/^\/career\/.+/.test(path)) return { back: "/career", title: "Career" };
-  const more: Record<string, string> = { "/review": "Review", "/hub": "Hub", "/career": "Career", "/progress": "Progress", "/search": "Search", "/settings": "Settings", "/about": "About", "/login": "Sign in" };
+  const more: Record<string, string> = { "/review": "Review", "/hub": "Hub", "/career": "Career", "/progress": "Progress", "/search": "Search", "/settings": "Settings", "/about": "About", "/login": "Sync" };
   if (more[path]) return { back: "/more", title: more[path] };
   return null;
 }
@@ -132,14 +132,12 @@ function BackButton({ href }: { href: string }) {
 
 export function SiteHeader() {
   const path = usePathname();
-  const { user } = useUser();
+  const { account: google } = useUser();
   const ctx = mobileContext(path);
-  const account = user ? (
+  const account = (
     <Link href="/settings" className="tap ml-1 flex h-8 w-8 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent" aria-label="Settings">
-      {(user.user_metadata?.full_name || user.email || "?").slice(0, 1).toUpperCase()}
+      {(google?.name || google?.email || "E").slice(0, 1).toUpperCase()}
     </Link>
-  ) : (
-    <Link href="/login" className="btn ml-1 !py-1.5">Sign in</Link>
   );
   const search = (
     <Link href="/search" className="tap rounded-lg p-2 text-ink-2 hover:bg-surface-2" aria-label="Search">

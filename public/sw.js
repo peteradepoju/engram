@@ -1,6 +1,6 @@
 /* Engram service worker: makes the installed app quick to open and lets lessons you have visited open offline.
    Pages always come from the network first, so new lessons appear straight away; the cache is only a fallback. */
-const VERSION = "engram-v5";
+const VERSION = "engram-v6";
 
 // Where the site is served from: "/engram" on the project site, "" behind our own domain.
 // Taken from the worker's own scope, so one file works in both places.
@@ -69,27 +69,5 @@ self.addEventListener("fetch", (event) => {
   })());
 });
 
-// Morning reminders. The server sends { title, body, url, tag }; tapping the notification opens the lesson.
-self.addEventListener("push", (event) => {
-  let data = {};
-  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : "" }; }
-  event.waitUntil(self.registration.showNotification(data.title || "Engram", {
-    body: data.body || "Today's lesson is ready.",
-    icon: `${BASE}/icons/icon-192.png`,
-    badge: `${BASE}/icons/favicon-32.png`,
-    tag: data.tag || "engram",
-    data: { url: data.url || `${BASE}/today` },
-  }));
-});
-
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const url = new URL((event.notification.data && event.notification.data.url) || `${BASE}/today`, self.location.origin).href;
-  event.waitUntil((async () => {
-    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const w of wins) {
-      if (new URL(w.url).origin === self.location.origin && "focus" in w) { await w.navigate(url).catch(() => {}); return w.focus(); }
-    }
-    return self.clients.openWindow(url);
-  })());
-});
+// Engram has no server, so there are no push notifications. Reminders are a calendar file you
+// download in Settings and your own calendar app handles.
