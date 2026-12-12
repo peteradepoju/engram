@@ -45,6 +45,15 @@ the Pyodide cells and the Colab notebooks are already static and are copied acro
 - **The tutor's shared key.** Each learner pastes their own free Gemini key, as in Cadence,
   with the same validation and the same plain-English errors when a key is wrong or out of quota.
 
+## Where it stands
+
+Stages 1 to 6 are done and on the `pages-drive` branch. What is left is stage 7, and two
+things only you can do: set **Settings > Pages > Source** to **GitHub Actions**, and make a
+Google OAuth client ID (Web application, authorised JavaScript origin
+`https://peteradepoju.github.io`) and save it as the Actions variable `GOOGLE_CLIENT_ID`.
+Until that variable exists, Drive sync is the one thing that will not work; everything else
+already runs offline on the device, and you can paste a client ID in Settings to test it.
+
 ## The stages
 
 Each stage ends with a green build, so the site is never broken for more than one commit.

@@ -1,17 +1,17 @@
 # Engram
 
-**Learn how brains and machines learn.** Live at https://engram-neuroai.vercel.app. A free, 208-week course in NeuroAI (neuroscience, machine learning and deep learning), from mathematics to independent research, at about three hours a day, six days a week.
+**Learn how brains and machines learn.** Live at https://peteradepoju.github.io/engram. A free, 208-week course in NeuroAI (neuroscience, machine learning and deep learning), from mathematics to independent research, at about three hours a day, six days a week.
 
 Each lesson day has interactive figures, step-by-step derivations, curated videos, Python that runs in the browser (Pyodide), auto-marked exercises, a quiz, flashcards for spaced review (FSRS) and a research-journal prompt. Every week has five hand-picked papers with reading guides. The Research Lab turns journal questions into projects, from hypothesis to paper, with drafts and venues tracked.
 
 ## Stack
 
-- Next.js 16 (App Router) and TypeScript, Tailwind CSS 4, deployed on Vercel
+- Next.js 16 (App Router) and TypeScript, Tailwind CSS 4, exported as static files (`output: "export"`) and published to GitHub Pages by `.github/workflows/pages.yml`
 - Lessons are MDX in `content/wNNN/dD.mdx`; components are registered in `src/mdx-components.tsx`
-- Supabase (auth and Postgres with row-level security); schema in `supabase/schema.sql`
+- No server and no accounts. Your work is kept on your device (IndexedDB, `src/lib/data/`) and synced, if you want it, through a folder in your own Google Drive. The merge is field by field, so two devices editing at once both keep their edits. The Drive layer is lifted from [Cadence](https://github.com/peteradepoju/cadence)
 - Pyodide in a web worker (`public/pyodide-worker.js`); Colab notebooks generated into `public/notebooks/`
-- AI tutor: `src/app/api/tutor/route.ts` (Gemini; needs `GEMINI_API_KEY`)
-- Calendar feed: `src/app/api/calendar/[token]/route.ts`
+- AI tutor: Gemini, called from your browser with a key of your own, pasted in Settings (`src/lib/data/gemini.ts`)
+- Reminders: a study-plan `.ics` you download in Settings (`src/lib/calendar.ts`)
 
 ## Working on it
 
@@ -22,7 +22,7 @@ python3 scripts/validate.py          # every solution passes, every starter fail
 python3 scripts/gen-notebooks.py     # regenerate Colab notebooks after editing lessons
 ```
 
-Environment variables (Vercel project settings): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SITE_URL`, `GEMINI_API_KEY` (optional `GEMINI_MODEL`).
+Build variables, both public and both optional: `BASE_PATH` (`/engram` for the project site, empty behind a domain of our own) and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (set as the Actions variable `GOOGLE_CLIENT_ID`; it only says which Google app is asking for Drive access). There are no secrets: nothing in the build needs one.
 
 ## Licence
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { downloadCalendar } from "@/lib/calendar";
 import { AI_STUDIO_URL, checkKey, KEY_PROBLEM } from "@/lib/data/gemini";
-import { connect, signOut, useGoogle } from "@/lib/data/google";
+import { clientId, connect, setClientId, signOut, useGoogle } from "@/lib/data/google";
 import { setSettings, useReady, useSettings } from "@/lib/data/store";
 import { folderOf, syncNow, useSync } from "@/lib/data/sync";
 import { exportData, importData } from "@/lib/data/transfer";
@@ -28,6 +28,7 @@ export function SettingsForm() {
   const [keyMsg, setKeyMsg] = useState("");
   const [checking, setChecking] = useState(false);
   const [importMsg, setImportMsg] = useState("");
+  const [gid, setGid] = useState("");
 
   if (!ready) return <p className="mt-6 text-ink-3">Loading…</p>;
 
@@ -97,6 +98,15 @@ export function SettingsForm() {
               {google.busy ? "Connecting…" : "Connect Google Drive"}
             </button>
             {google.error ? <p className="text-sm text-bad">{google.error}</p> : null}
+            {!clientId() ? (
+              <div className="rounded-lg bg-surface-2 p-3 text-sm">
+                <p className="text-ink-2">This copy of Engram has no Google client ID built in. Paste one to connect Drive from here.</p>
+                <div className="mt-2 flex gap-2">
+                  <input className="input font-mono text-xs" value={gid} onChange={(e) => setGid(e.target.value)} placeholder="123.apps.googleusercontent.com" />
+                  <button className="btn" disabled={!gid.trim()} onClick={() => { setClientId(gid.trim()); setGid(""); }}>Save</button>
+                </div>
+              </div>
+            ) : null}
           </>
         )}
       </section>

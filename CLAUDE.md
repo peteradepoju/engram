@@ -1,6 +1,6 @@
 # Engram: notes for Claude
 
-A free 208-week NeuroAI course by Peter Oluwafemi Adepoju. Repo: github.com/peteradepoju/engram. Hosting: Vercel (team "peteradepoju"). Database: Supabase project `engram` (ref ugqqmjnkhqrhfajhvfiu, eu-west-2).
+A free 208-week NeuroAI course by Peter Oluwafemi Adepoju. Repo: github.com/peteradepoju/engram. Hosting: GitHub Pages (static export, built by `.github/workflows/pages.yml`). No server and no database: each learner's work lives on their device and syncs through a folder in their own Google Drive (`src/lib/data/`).
 
 ## The standing task
 
@@ -25,7 +25,7 @@ No em dashes anywhere. British spelling. Credit every adapted source. Nothing th
 
 ## Security
 
-Never ask for or handle secret keys. The Supabase publishable key and URL are public. `GEMINI_API_KEY` is set by Peter in Vercel.
+Never ask for or handle secret keys. The build has no secrets at all: `BASE_PATH` and `NEXT_PUBLIC_GOOGLE_CLIENT_ID` are both public. The tutor runs on the learner's own Gemini key, pasted in Settings and kept on their devices.
 
 ## Mobile app
 
