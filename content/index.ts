@@ -366,4 +366,10 @@ export const LESSONS: Record<string, () => Promise<any>> = {
   "w065d4": () => import("./w065/d4.mdx"),
   "w065d5": () => import("./w065/d5.mdx"),
   "w065d6": () => import("./w065/d6.mdx"),
+  "w067d1": () => import("./w067/d1.mdx"),
+  "w067d2": () => import("./w067/d2.mdx"),
+  "w067d3": () => import("./w067/d3.mdx"),
+  "w067d4": () => import("./w067/d4.mdx"),
+  "w067d5": () => import("./w067/d5.mdx"),
+  "w067d6": () => import("./w067/d6.mdx"),
 };

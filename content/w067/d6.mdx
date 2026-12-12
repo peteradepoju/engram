@@ -1,0 +1,316 @@
+export const meta = {
+  title: "Forge: Week 67 challenge, quiz and deep read",
+  intro: "The week moved from guarantees to puzzles: PAC bounds that hold for any distribution, VC dimension and Rademacher complexity as the right notions of capacity, then double descent and benign overfitting, which the classical bounds did not anticipate. Today you put the two halves side by side. First you measure how loose the classical bounds really are on a problem where you know the truth, then you build the double-descent curve and find what removes its peak. Then the quiz, and a critique of the paper that put double descent in front of the field.",
+  goals: [
+    "Measure a real generalisation gap against the VC and Rademacher bounds",
+    "Show that both bounds are valid, both are loose, and one is far looser",
+    "Produce double descent and remove the peak with ridge",
+    "Critique Nakkiran et al. (2021) and say what it does and does not establish",
+  ],
+  plan: [
+    { label: "Warm-up predictions", minutes: 10 },
+    { label: "Weekly challenge", minutes: 60 },
+    { label: "Derivation set", minutes: 10 },
+    { label: "Weekly quiz", minutes: 15 },
+    { label: "Deep read and critique", minutes: 25 },
+  ],
+  paper: "nakkiran-2021",
+};
+
+<Step n={1} title="Warm-up predictions" minutes={10} />
+
+Predict, then run.
+
+1. A hypothesis class has 1,000 members. How many samples does the finite-class bound need for epsilon = 0.1 and delta = 0.05?
+2. Linear classifiers through the origin in 10 dimensions: what is the VC dimension, and what does the VC bound give for the gap at n = 100?
+3. A model with 500 parameters is fitted to 500 points. Where on the double-descent curve is it?
+
+<PyCell code={String.raw`
+  import numpy as np
+  print("1.", int(np.ceil((np.log(1000) + np.log(1 / 0.05)) / (2 * 0.1 ** 2))), "samples")
+  print("2.", "VC dimension 10; bound", round(float(np.sqrt(8 / 100 * (10 * np.log(2 * np.e * 100 / 10) + np.log(4 / 0.05)))), 2), "which exceeds 1 and so says nothing")
+  print("3.", "at the interpolation threshold: the worst place to be")
+`} />
+
+<Step n={2} title="Weekly challenge" minutes={60} />
+
+**Part A: how loose is a bound?** A bound that holds for every distribution has to survive the worst one, and your data are not the worst one. Here you can measure the gap exactly, because you can draw as much test data as you like, so you can put the measured gap, the VC bound and the Rademacher bound on the same axis and see the price of generality.
+
+The setup: inputs are standard Gaussian in five dimensions, labels are the sign of a fixed linear function with ten per cent of them flipped, and the learner is the least-squares linear classifier. The class of linear classifiers through the origin in five dimensions has VC dimension 5.
+
+<PyCell id="partA" title="Part A: the measured gap against two bounds" tests={String.raw`
+  import numpy as np
+  def test_valid():
+      "both bounds hold at every sample size"
+      assert all(v >= g - 1e-12 for v, g in zip(vc, gaps))
+      assert all(r >= g - 1e-12 for r, g in zip(radb, gaps))
+  def test_vc_looser():
+      "the VC bound is looser than the Rademacher bound everywhere"
+      assert all(v > r for v, r in zip(vc, radb))
+  def test_vacuous():
+      "at the smallest sample size the VC bound says nothing at all"
+      assert vc[0] > 1.0
+  def test_rate():
+      "the Rademacher complexity falls as one over the square root of n"
+      slope = np.polyfit(np.log(ns), np.log(rad), 1)[0]
+      assert abs(slope + 0.5) < 0.1
+`} prompt="Fill in the Rademacher estimate and the VC bound. The empirical Rademacher complexity is the average over random sign vectors of the best correlation the class can reach with those signs; use the least-squares fit as the maximiser. The VC bound on the gap is the square root of eight over n times the quantity d log(2en/d) plus log(4/delta)."
+code={String.raw`
+  import numpy as np
+
+  d, delta, flip = 5, 0.05, 0.1
+  wstar = np.random.default_rng(67).normal(size=d)
+  wstar /= np.linalg.norm(wstar)
+
+  def sample(m, g):
+      X = g.normal(size=(m, d))
+      y = np.sign(X @ wstar)
+      y[g.random(m) < flip] *= -1
+      return X, y
+
+  fit = lambda X, y: np.linalg.lstsq(X, y, rcond=None)[0]
+  err = lambda w, X, y: float(np.mean(np.sign(X @ w) != y))
+
+  def rademacher(X, g, reps=12):
+      "average best correlation with random signs"
+      tot = 0.0
+      for _ in range(reps):
+          s = g.choice([-1.0, 1.0], size=len(X))
+          tot += ...                                   # correlation of the fitted signs with s
+      return tot / reps
+
+  Xte, yte = sample(20000, np.random.default_rng(999))
+  ns = [20, 40, 80, 160, 320, 640, 1280]
+  gaps, rad, radb, vc = [], [], [], []
+  for n in ns:
+      gs, rs = [], []
+      for r in range(5):
+          g = np.random.default_rng(1000 + r)
+          X, y = sample(n, g)
+          w = fit(X, y)
+          gs.append(abs(err(w, Xte, yte) - err(w, X, y)))
+          rs.append(rademacher(X, g))
+      gaps.append(float(np.mean(gs))); rad.append(float(np.mean(rs)))
+      radb.append(2 * rad[-1] + 3 * np.sqrt(np.log(2 / delta) / (2 * n)))
+      vc.append(...)                                   # the VC bound on the gap
+      print(f"n {n:5d}   gap {gaps[-1]:.4f}   Rademacher bound {radb[-1]:.3f}   VC bound {vc[-1]:.3f}")
+`}
+hint="Inside rademacher: tot += np.mean(s * np.sign(X @ fit(X, s))). The VC bound: np.sqrt(8 / n * (d * np.log(2 * np.e * n / d) + np.log(4 / delta)))."
+solution={String.raw`
+  import numpy as np
+
+  d, delta, flip = 5, 0.05, 0.1
+  wstar = np.random.default_rng(67).normal(size=d)
+  wstar /= np.linalg.norm(wstar)
+
+  def sample(m, g):
+      X = g.normal(size=(m, d))
+      y = np.sign(X @ wstar)
+      y[g.random(m) < flip] *= -1
+      return X, y
+
+  fit = lambda X, y: np.linalg.lstsq(X, y, rcond=None)[0]
+  err = lambda w, X, y: float(np.mean(np.sign(X @ w) != y))
+
+  def rademacher(X, g, reps=12):
+      "average best correlation with random signs"
+      tot = 0.0
+      for _ in range(reps):
+          s = g.choice([-1.0, 1.0], size=len(X))
+          tot += np.mean(s * np.sign(X @ fit(X, s)))    # correlation of the fitted signs with s
+      return tot / reps
+
+  Xte, yte = sample(20000, np.random.default_rng(999))
+  ns = [20, 40, 80, 160, 320, 640, 1280]
+  gaps, rad, radb, vc = [], [], [], []
+  for n in ns:
+      gs, rs = [], []
+      for r in range(5):
+          g = np.random.default_rng(1000 + r)
+          X, y = sample(n, g)
+          w = fit(X, y)
+          gs.append(abs(err(w, Xte, yte) - err(w, X, y)))
+          rs.append(rademacher(X, g))
+      gaps.append(float(np.mean(gs))); rad.append(float(np.mean(rs)))
+      radb.append(2 * rad[-1] + 3 * np.sqrt(np.log(2 / delta) / (2 * n)))
+      vc.append(np.sqrt(8 / n * (d * np.log(2 * np.e * n / d) + np.log(4 / delta))))
+      print(f"n {n:5d}   gap {gaps[-1]:.4f}   Rademacher bound {radb[-1]:.3f}   VC bound {vc[-1]:.3f}")
+`} />
+
+Both bounds hold at every sample size, which is the point of a theorem, and both are loose by one to two orders of magnitude. At $n = 20$ the VC bound is above 2.8, so it permits a gap larger than the largest gap possible, and is literally vacuous. The Rademacher bound is five times tighter because it looks at the sample you have rather than the worst sample in the world, and its leading term falls as $n^{-1/2}$, the same rate as the measured gap. A loose bound is not a useless bound: the rate is right, and the ordering between classes it induces is usually right. It is the constants that are hopeless, which is why no one picks a model size by evaluating a VC bound.
+
+**Part B: the peak and how to lose it.** Now the modern half. Random tanh features of a linear problem, fitted by least squares with and without a ridge penalty, as the number of features $P$ passes the number of samples $n$.
+
+<PyCell id="partB" title="Part B: double descent, ridge and the feature spectrum" tests={String.raw`
+  import numpy as np
+  def test_peak():
+      "the interpolation threshold is catastrophic without regularisation"
+      assert curves["min-norm"][Ps.index(80)] > 100 * curves["min-norm"][-1]
+  def test_second_descent():
+      "far past the threshold the error beats the best underparameterised fit"
+      assert curves["min-norm"][-1] < min(curves["min-norm"][:4])
+  def test_ridge():
+      "a tuned ridge removes the peak"
+      assert max(curves["ridge"][4:9]) < 1.2
+  def test_spectrum():
+      "fast-decaying features make the interpolating regime worse"
+      assert curves["fast-decaying features"][-1] > 1.5 * curves["min-norm"][-1]
+`} prompt="Complete the ridge fit so that it solves the cheaper of the two equivalent systems: the P by P primal when there are fewer features than samples, and the n by n dual when there are more. Then read the three curves."
+code={String.raw`
+  import numpy as np
+  n, Dtrue, sigma = 80, 40, 0.5
+
+  def data(g, m):
+      X = g.normal(size=(m, Dtrue))
+      b = np.zeros(Dtrue); b[:8] = 1.0 / np.arange(1, 9)
+      return X, X @ b + sigma * g.normal(size=m)
+
+  def ridge_fit(Z, y, lam):
+      if lam == 0:
+          return np.linalg.lstsq(Z, y, rcond=None)[0]          # minimum-norm interpolant
+      m, P = Z.shape
+      if P > m:
+          return ...                                           # dual form: an m by m solve
+      return np.linalg.solve(Z.T @ Z + lam * np.eye(P), Z.T @ y)
+
+  def risk_at(P, lam, decay, seed):
+      g = np.random.default_rng(seed)
+      W = g.normal(size=(Dtrue, P)) / np.sqrt(Dtrue)
+      sc = 1.0 / np.arange(1, P + 1) ** decay                   # how fast the feature scales decay
+      Xtr, ytr = data(g, n)
+      Xte, yte = data(np.random.default_rng(seed + 500), 4000)
+      Ztr, Zte = np.tanh(Xtr @ W) * sc, np.tanh(Xte @ W) * sc
+      w = ridge_fit(Ztr, ytr, lam)
+      return float(np.mean((Zte @ w - yte) ** 2))
+
+  Ps = [5, 10, 20, 40, 60, 75, 80, 85, 100, 150, 300, 600, 1200]
+  settings = {"min-norm": (0.0, 0.0), "ridge": (1.0, 0.0), "fast-decaying features": (0.0, 1.0)}
+  curves = {}
+  for name, (lam, dec) in settings.items():
+      curves[name] = [float(np.mean([risk_at(P, lam, dec, s) for s in (0, 1)])) for P in Ps]
+      print(f"{name:24s}", " ".join(f"{P}:{v:.2f}" for P, v in zip(Ps, curves[name])))
+`}
+hint="The dual form is Z transpose times the solution of (Z Z transpose + lam I) u = y: Z.T @ np.linalg.solve(Z @ Z.T + lam * np.eye(m), y)."
+solution={String.raw`
+  import numpy as np
+  n, Dtrue, sigma = 80, 40, 0.5
+
+  def data(g, m):
+      X = g.normal(size=(m, Dtrue))
+      b = np.zeros(Dtrue); b[:8] = 1.0 / np.arange(1, 9)
+      return X, X @ b + sigma * g.normal(size=m)
+
+  def ridge_fit(Z, y, lam):
+      if lam == 0:
+          return np.linalg.lstsq(Z, y, rcond=None)[0]          # minimum-norm interpolant
+      m, P = Z.shape
+      if P > m:
+          return Z.T @ np.linalg.solve(Z @ Z.T + lam * np.eye(m), y)   # dual form: an m by m solve
+      return np.linalg.solve(Z.T @ Z + lam * np.eye(P), Z.T @ y)
+
+  def risk_at(P, lam, decay, seed):
+      g = np.random.default_rng(seed)
+      W = g.normal(size=(Dtrue, P)) / np.sqrt(Dtrue)
+      sc = 1.0 / np.arange(1, P + 1) ** decay                   # how fast the feature scales decay
+      Xtr, ytr = data(g, n)
+      Xte, yte = data(np.random.default_rng(seed + 500), 4000)
+      Ztr, Zte = np.tanh(Xtr @ W) * sc, np.tanh(Xte @ W) * sc
+      w = ridge_fit(Ztr, ytr, lam)
+      return float(np.mean((Zte @ w - yte) ** 2))
+
+  Ps = [5, 10, 20, 40, 60, 75, 80, 85, 100, 150, 300, 600, 1200]
+  settings = {"min-norm": (0.0, 0.0), "ridge": (1.0, 0.0), "fast-decaying features": (0.0, 1.0)}
+  curves = {}
+  for name, (lam, dec) in settings.items():
+      curves[name] = [float(np.mean([risk_at(P, lam, dec, s) for s in (0, 1)])) for P in Ps]
+      print(f"{name:24s}", " ".join(f"{P}:{v:.2f}" for P, v in zip(Ps, curves[name])))
+`} />
+
+Three readings. The min-norm curve has the classical U on the left with its minimum near $P = 40$, a peak at $P = n = 80$ that is thousands of times worse than anything else on the plot, and then a second descent that ends below the classical minimum: more features than you could possibly justify, and the best error of the run. The ridge curve has no peak at all and is close to the min-norm curve far to the right, which says the peak is a conditioning accident rather than a deep property of overparameterisation. The third curve keeps the peak but settles higher, because feature scales that decay as $1/k$ leave the fit with too few usable directions to hide the noise in, which is Day 5's benign overfitting seen from the other side.
+
+**Part C (written).** Answer in your journal. First: Part A showed the bounds are loose by orders of magnitude, yet learning theory is not thereby refuted. Write the strongest version of the case that these bounds are still worth having, and then the strongest case against relying on them when choosing a model. Second: the peak in Part B vanished under ridge. Does that mean double descent is an artefact of bad conditioning and nothing more? Say what the fast-decaying-features curve adds to your answer.
+
+<Step n={3} title="Derivation set" minutes={10} />
+
+<Prove title="1. The finite-class bound" task="Let $\mathcal H$ be finite and let $\hat h$ minimise training error on $n$ independent samples. Show that with probability at least $1 - \delta$, every $h \in \mathcal H$ has $|R(h) - \hat R(h)| \le \sqrt{\frac{\log|\mathcal H| + \log(2/\delta)}{2n}}$.">
+
+Fix one $h$. Its training error $\hat R(h)$ is the mean of $n$ independent variables in $[0, 1]$ with expectation $R(h)$, so Hoeffding's inequality gives
+
+$$
+\Pr\left[|R(h) - \hat R(h)| \gt \epsilon\right] \le 2e^{-2n\epsilon^2}.
+$$
+
+This is one hypothesis. The quantity we need is the chance that *some* hypothesis in the class is badly estimated, so apply the union bound over the $|\mathcal H|$ of them:
+
+$$
+\Pr\left[\exists h: |R(h) - \hat R(h)| \gt \epsilon\right] \le 2|\mathcal H|e^{-2n\epsilon^2}.
+$$
+
+Set the right-hand side to $\delta$ and solve for $\epsilon$: $\epsilon = \sqrt{(\log|\mathcal H| + \log(2/\delta))/(2n)}$, which is the claim.
+
+Two things are worth noticing. The dependence on the size of the class is logarithmic, so doubling the class costs almost nothing, and the sample size enters as $1/\sqrt n$, the rate that recurs all week. The union bound is also where most of the looseness enters, since it treats the hypotheses as if their errors were unrelated when in fact nearby hypotheses make nearly the same mistakes.
+
+</Prove>
+
+<Prove title="2. Why the growth function is all that matters" task="Explain, without the full symmetrisation argument, why $|\mathcal H|$ in the bound above can be replaced by the growth function $\Pi_{\mathcal H}(2n)$, and why Sauer's lemma then makes the bound useful for infinite classes.">
+
+The union bound was applied to hypotheses, but the event it concerns involves only the hypotheses' behaviour on data. Two hypotheses that label every point of the sample identically are indistinguishable to $\hat R$, so counting them separately wastes the bound. The symmetrisation argument makes this precise: compare the sample with a ghost sample of the same size, after which only the labelings of those $2n$ points matter, and the number of distinct labelings is $\Pi_{\mathcal H}(2n)$ by definition.
+
+Replacing $|\mathcal H|$ by $\Pi_{\mathcal H}(2n)$ leaves a bound of the form $\sqrt{(\log\Pi_{\mathcal H}(2n) + \cdots)/n}$, which is only useful if the growth function is subexponential. That is exactly what Sauer's lemma supplies: if the VC dimension is $d$, then
+
+$$
+\Pi_{\mathcal H}(m) \le \sum_{i=0}^{d}\binom{m}{i} \le \left(\frac{em}{d}\right)^{d},
+$$
+
+so $\log\Pi_{\mathcal H}(2n) \le d\log(2en/d)$, which grows logarithmically in $n$ and leaves the familiar $\sqrt{d\log(n/d)/n}$. An infinite class with finite VC dimension is therefore no worse off than a finite class of size roughly $n^d$.
+
+</Prove>
+
+<Step n={4} title="Weekly quiz" minutes={15} />
+
+<Quiz id="weekly" title="Week 67 quiz (15 questions)" questions={[
+  { q: "In PAC learning, the two parameters epsilon and delta control...", options: ["Accuracy and confidence", "Bias and variance", "Capacity and noise", "Step size and epochs"], answer: 0, explain: "Day 1." },
+  { q: "The finite-class bound depends on the size of the class...", options: ["Logarithmically", "Linearly", "Quadratically", "Not at all"], answer: 0, explain: "Day 1." },
+  { q: "Counting hypotheses fails for linear classifiers because...", options: ["There are infinitely many, though few distinct labelings", "They are not measurable", "Training error is unavailable", "The data are continuous"], answer: 0, explain: "Day 1." },
+  { q: "The growth function counts...", options: ["Distinct labelings of a sample the class can produce", "Hypotheses", "Parameters", "Samples"], answer: 0, explain: "Day 2." },
+  { q: "The VC dimension of thresholds on the line is...", options: ["1", "2", "3", "Infinite"], answer: 0, explain: "Day 2." },
+  { q: "Sauer's lemma says the growth function is...", options: ["Either 2 to the m, or polynomial of degree the VC dimension", "Always exponential", "Always linear", "Unbounded"], answer: 0, explain: "Day 2." },
+  { q: "Empirical Rademacher complexity measures...", options: ["How well the class fits random labels on your sample", "The number of parameters", "The training error", "The margin"], answer: 0, explain: "Day 3." },
+  { q: "Compared with the VC bound, a Rademacher bound is...", options: ["Distribution-dependent and usually tighter", "Always vacuous", "Independent of the data", "Only valid for finite classes"], answer: 0, explain: "Day 3 and Part A." },
+  { q: "Margin bounds rescue large-margin classifiers because the complexity term depends on...", options: ["The norm and the margin, not the dimension", "The number of features only", "The sample size only", "The optimiser"], answer: 0, explain: "Day 3." },
+  { q: "The double-descent peak sits at...", options: ["The interpolation threshold, where parameters match samples", "Zero parameters", "The classical optimum", "The end of training always"], answer: 0, explain: "Day 4." },
+  { q: "The peak is driven by...", options: ["Tiny smallest singular values making the fit huge", "Label noise alone", "Too few features", "Early stopping"], answer: 0, explain: "Day 4 and Part B." },
+  { q: "Ridge regularisation...", options: ["Removes the peak", "Deepens it", "Moves it to the left only", "Has no effect"], answer: 0, explain: "Day 4 and Part B." },
+  { q: "Gradient descent from zero on least squares finds...", options: ["The minimum-norm interpolant", "The ridge solution", "A random interpolant", "The maximum-margin solution"], answer: 0, explain: "Day 5." },
+  { q: "Overfitting is benign when the covariance has...", options: ["Many small directions and a signal that stands out", "A flat spectrum", "One direction only", "No noise"], answer: 0, explain: "Day 5." },
+  { q: "A vacuous bound is one that...", options: ["Permits a gap larger than any gap that can occur", "Is false", "Has no proof", "Applies only to finite classes"], answer: 0, explain: "Part A." },
+]} />
+
+<Step n={5} title="Deep read and critique" minutes={25} />
+
+Give Nakkiran et al. (2021) its third pass and write your critique under the five headings. The question to hold on to: **what exactly does the paper establish?** It is an empirical paper, so weigh the breadth of the evidence, across architectures, datasets, label noise levels and the three axes of model size, sample size and training time, against the fact that no mechanism is proved. Ask what the effective model complexity they define buys over simply counting parameters, and whether it is defined independently enough of the phenomenon it explains. Note where label noise is needed to make the peak visible and what that suggests. Then say how your Part B result changes your reading: you removed the peak with a ridge penalty in a linear model, so what remains of the claim that bigger models and more data can hurt?
+
+<Callout kind="research">
+
+Sample-wise double descent is the strangest of the three: more data can make a fixed model worse. Take Part B, fix $P = 300$ and sweep $n$ from 50 to 500 with no regularisation, and find the peak at $n \approx P$. Then repeat with a ridge penalty tuned at each $n$. If the peak disappears, you have a clean demonstration that the harm from more data is a failure of the estimator rather than of the data, which is worth a paragraph in any methods section that reports a learning curve.
+
+</Callout>
+
+<Key title="Week 67 review checklist">
+<ul>
+<li>I can state the PAC framework and prove the finite-class bound from Hoeffding and the union bound.</li>
+<li>I can compute growth functions and VC dimensions, and use Sauer's lemma to bound them.</li>
+<li>I can estimate Rademacher complexity by fitting random labels and explain why it beats VC.</li>
+<li>I can produce a double-descent curve, explain its peak and remove it.</li>
+<li>I can say when interpolation is benign and when it is harmful, and why.</li>
+</ul>
+</Key>
+
+<Reading>
+<ul>
+<li>Today's paper: Nakkiran, Kaplun, Bansal, Yang, Barak and Sutskever (2021), <em>Deep double descent: where bigger models and more data hurt</em>, Journal of Statistical Mechanics 2021, 124003.</li>
+<li>Belkin, Hsu, Ma and Mandal (2019), <em>Reconciling modern machine-learning practice and the classical bias-variance trade-off</em>, PNAS 116(32), 15849 to 15854, for the curve that named the phenomenon.</li>
+</ul>
+</Reading>
+
+<JournalPrompt prompt="Answer Part C. Then write the one sentence you would say to a colleague who claims that learning theory has been refuted by deep learning, and the one sentence you would say to a colleague who picks a model size using a VC bound." />

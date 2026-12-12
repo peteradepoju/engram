@@ -102,9 +102,12 @@ print(f"norms: gradient descent from zero {np.linalg.norm(w_gd):.4f}, from a ran
 print(f"both interpolate: residuals {np.linalg.norm(X @ w_gd - y):.2e} and {np.linalg.norm(X @ w_off - y):.2e}")
 `} />
 
-IMP_TEXT
+The two runs reach different weights and both interpolate, so interpolation alone says nothing about which solution you get. Start at zero and the answer is pinned down: every update is a combination of rows of $X$, so the weights never leave the row space, and the only interpolating point in the row space is the minimum-norm one. Start anywhere else and whatever component you began with in the null space stays there for ever, untouched by any gradient. The algorithm's starting point, not the loss, decides.
 
 <Step n={2} title="Where the noise goes" minutes={25} />
+
+<Video id="GXpP-rXEDpk" title="Benign overfitting in linear prediction" by="Peter Bartlett, Simons Institute" note="The author of today's paper gives the argument himself: when a covariance spectrum has a long enough tail, a fit that interpolates noisy data still predicts well, and the effective ranks say when." />
+
 
 A minimum-norm fit must reproduce the labels exactly, noise included. The question is where that noise ends up. If the input covariance has many small eigenvalues, the fit can absorb the noise into those directions, where it contributes little to predictions on new inputs, because new inputs have little variance there too. Bartlett, Long, Lugosi and Tsigler (2020), today's paper, made this precise: overfitting is **benign** when the covariance spectrum has a heavy enough tail, measured by effective ranks.
 
@@ -151,68 +154,78 @@ print(f"share of squared weight beyond the first 10 directions: {tail_frac:.3f}"
 print(f"signal recovery {sig_recovery:.3f}; test error {test_mse:.4f} (noise variance 0.09)")
 `} />
 
-NOISE_TEXT
+Almost all of the fitted weight sits beyond the first ten directions, yet the top five are recovered well: the noise has been pushed into directions the test inputs barely occupy. That is the whole mechanism in one run. Note what it needs: enough small directions to take the noise. With a spectrum that stops after a few dozen directions there is nowhere harmless to put it, and the same interpolation that looks free here becomes expensive.
 
 <Step n={3} title="Benign and harmful" minutes={30} />
 
 <PyCell id="benign" title="When is overfitting benign?" tests={String.raw`
 import numpy as np
-def test_decay():
-    "fast-decaying spectra give benign overfitting, flat spectra do not"
-    assert res["decay 1/k^2"] < 0.2 and res["flat"] > 1.0
-def test_order():
-    "slower decay is worse than faster decay"
-    assert res["decay 1/k"] > res["decay 1/k^2"]
-`} prompt="Compare three covariance spectra, 1/k squared, 1/k and flat, each with the same signal, and record the test error of the minimum-norm interpolant. Also compute the effective rank r = (sum of eigenvalues) / (largest eigenvalue) for each."
+def test_tail():
+    "a long tail of small directions makes interpolation nearly free"
+    assert res["spike, long tail"] < 0.05 and res["spike, short tail"] > 0.3
+def test_signal_must_dominate():
+    "a tail is not enough: the signal directions must also stand out"
+    assert res["isotropic"] > 10 * res["spike, long tail"]
+`} prompt="Four covariance spectra, the same signal in the top five directions and the same noise. Compute the excess risk of the minimum-norm interpolant exactly, as the sum over directions of eigenvalue times squared weight error, and say which spectra make overfitting benign."
 code={String.raw`
-def experiment(lam_vec, n_=60, seed=0):
-    g = np.random.default_rng(seed)
-    D_ = len(lam_vec)
-    b = np.zeros(D_); b[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]
-    Ztr = g.normal(size=(n_, D_)) * np.sqrt(lam_vec)
-    yt = Ztr @ b + 0.3 * g.normal(size=n_)
-    w = np.linalg.lstsq(Ztr, yt, rcond=None)[0]
-    Zt = g.normal(size=(4000, D_)) * np.sqrt(lam_vec)
-    return np.mean((Zt @ b - Zt @ w) ** 2)
+def excess_risk(lam, n=60, sigma=0.3, reps=5):
+    out = []
+    for r in range(reps):
+        g = np.random.default_rng(100 + r)
+        D = len(lam)
+        b = np.zeros(D); b[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]
+        b[:5] /= np.sqrt(np.sum(lam[:5] * b[:5] ** 2))       # signal variance fixed at 1
+        Zc = g.normal(size=(n, D)) * np.sqrt(lam)
+        yc = Zc @ b + sigma * g.normal(size=n)
+        wc = np.linalg.lstsq(Zc, yc, rcond=None)[0]
+        out.append(...)                                       # excess risk of this fit
+    return float(np.mean(out))
 
-D3 = 2000
+def spiked(D):
+    lam = np.ones(D); lam[5:] = 1.0 / (D - 5); return lam     # five big directions, tail mass 1
+
 spectra = {
-    "decay 1/k^2": 1.0 / np.arange(1, D3 + 1) ** 2,
-    "decay 1/k": 1.0 / np.arange(1, D3 + 1),
-    "flat": np.ones(D3) / D3,
+    "spike, long tail": spiked(2000),
+    "spike, short tail": spiked(65),
+    "isotropic": np.ones(2000),
+    "fast decay 1/k^2": 1.0 / np.arange(1, 2001) ** 2,
 }
-res, eff = {}, {}
-for name, lv in spectra.items():
-    res[name] = experiment(lv)
-    eff[name] = ...                                      # effective rank: sum of eigenvalues over the largest
-    print(f"{name:12s} effective rank {eff[name]:8.1f}, test error {res[name]:.4f}")
+res = {}
+for name, lam in spectra.items():
+    res[name] = excess_risk(np.asarray(lam, float))
+    print(f"{name:18s} effective rank {lam.sum() / lam.max():8.1f}, excess risk {res[name]:.4f}")
 `}
-hint="eff[name] = lv.sum() / lv.max()."
+hint="The excess risk of a linear predictor is (w - b) transpose Sigma (w - b), and Sigma is diagonal here: np.sum(lam * (wc - b) ** 2)."
 solution={String.raw`
-def experiment(lam_vec, n_=60, seed=0):
-    g = np.random.default_rng(seed)
-    D_ = len(lam_vec)
-    b = np.zeros(D_); b[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]
-    Ztr = g.normal(size=(n_, D_)) * np.sqrt(lam_vec)
-    yt = Ztr @ b + 0.3 * g.normal(size=n_)
-    w = np.linalg.lstsq(Ztr, yt, rcond=None)[0]
-    Zt = g.normal(size=(4000, D_)) * np.sqrt(lam_vec)
-    return np.mean((Zt @ b - Zt @ w) ** 2)
+def excess_risk(lam, n=60, sigma=0.3, reps=5):
+    out = []
+    for r in range(reps):
+        g = np.random.default_rng(100 + r)
+        D = len(lam)
+        b = np.zeros(D); b[:5] = [1.0, 0.8, 0.6, 0.4, 0.2]
+        b[:5] /= np.sqrt(np.sum(lam[:5] * b[:5] ** 2))       # signal variance fixed at 1
+        Zc = g.normal(size=(n, D)) * np.sqrt(lam)
+        yc = Zc @ b + sigma * g.normal(size=n)
+        wc = np.linalg.lstsq(Zc, yc, rcond=None)[0]
+        out.append(np.sum(lam * (wc - b) ** 2))               # excess risk of this fit
+    return float(np.mean(out))
 
-D3 = 2000
+def spiked(D):
+    lam = np.ones(D); lam[5:] = 1.0 / (D - 5); return lam     # five big directions, tail mass 1
+
 spectra = {
-    "decay 1/k^2": 1.0 / np.arange(1, D3 + 1) ** 2,
-    "decay 1/k": 1.0 / np.arange(1, D3 + 1),
-    "flat": np.ones(D3) / D3,
+    "spike, long tail": spiked(2000),
+    "spike, short tail": spiked(65),
+    "isotropic": np.ones(2000),
+    "fast decay 1/k^2": 1.0 / np.arange(1, 2001) ** 2,
 }
-res, eff = {}, {}
-for name, lv in spectra.items():
-    res[name] = experiment(lv)
-    eff[name] = lv.sum() / lv.max()                      # effective rank: sum of eigenvalues over the largest
-    print(f"{name:12s} effective rank {eff[name]:8.1f}, test error {res[name]:.4f}")
+res = {}
+for name, lam in spectra.items():
+    res[name] = excess_risk(np.asarray(lam, float))
+    print(f"{name:18s} effective rank {lam.sum() / lam.max():8.1f}, excess risk {res[name]:.4f}")
 `} />
 
-BEN_TEXT
+Two conditions, not one. **Enough small directions:** the long tail costs about 0.01 while the short tail, with the same five spikes and the same total tail mass packed into sixty directions instead of two thousand, costs a hundred times more. **The signal must stand out:** the isotropic spectrum has the largest effective rank of the four and is still terrible, because a direction carrying signal looks no different from the two thousand carrying none, so the minimum-norm fit shrinks the signal towards zero. Benign overfitting needs both, which is why effective rank on its own does not decide it, and why the fast-decaying spectrum, with an effective rank of under two, sits in between.
 
 <Step n={4} title="What is explained" minutes={20} />
 

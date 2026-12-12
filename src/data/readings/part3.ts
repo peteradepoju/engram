@@ -291,4 +291,27 @@ export const PART3: ReadingMap = {
   w065d6: [
     r("bishop", "Chapter 13, all of it", "Sequential data whole: HMMs and linear dynamical systems in one notation, with the extensions sketched."),
   ],
+  w067d1: [
+    r("shalev", "Chapters 2 and 3", "The PAC definition built up from the finite-class case, in the book written for exactly this week."),
+    s("mohri", "Chapter 2, the PAC learning framework", "The same definition stated more tersely, with the sample-complexity bounds alongside."),
+  ],
+  w067d2: [
+    r("shalev", "Chapter 6", "The VC dimension, shattering and the fundamental theorem of statistical learning."),
+    s("mohri", "Chapter 3, §3.3 on growth functions and VC dimension", "Sauer's lemma and the growth-function bound, with worked VC dimensions."),
+  ],
+  w067d3: [
+    r("mohri", "Chapter 3, §3.1 on Rademacher complexity, and Chapter 5 on margin bounds", "Rademacher complexity defined and then used, which is the clearest route to the margin bound."),
+    s("shalev", "Chapter 26", "Rademacher complexity as a technique, with the contraction lemma you need to apply it to losses."),
+  ],
+  w067d4: [
+    r("prince", "Chapter 8, the double-descent section", "The curve, the interpolation threshold and the modern reading of capacity, with good figures."),
+    s("bishopddl", "Chapter 9, the discussion of double descent", "The same phenomenon placed inside a chapter on regularisation, which is where today's ridge result belongs."),
+  ],
+  w067d5: [
+    r("prince", "Chapter 20", "Why overparameterised networks generalise: implicit regularisation, the loss landscape and what is still open."),
+    s("esl", "Chapter 18, §18.1 to 18.3", "The classical treatment of p much larger than n, written before benign overfitting had a name."),
+  ],
+  w067d6: [
+    r("shalev", "Chapter 7 and the summary of Part I", "Non-uniform learnability and the structural risk minimisation that sits behind model selection."),
+  ],
 };
